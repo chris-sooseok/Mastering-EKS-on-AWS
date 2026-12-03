@@ -1,0 +1,56 @@
+# --- Personal notes (kept local) ---
+Folder-Structure.README.md
+Links.md
+Commands.md
+
+# --- Terraform ---
+# Provider plugins & downloaded modules
+**/.terraform/*
+# State files: contain resource IDs and can contain secrets in plain text
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+# Crash logs
+crash.log
+crash.*.log
+# Variable files: often hold secrets/account-specific values
+*.tfvars
+*.tfvars.json
+# Local overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Saved plan files (contain full resource values)
+*.tfplan
+tfplan
+# CLI config
+.terraformrc
+terraform.rc
+# NOTE: .terraform.lock.hcl is intentionally NOT ignored (pins provider versions)
+
+# --- Kubernetes / Helm ---
+# Kubeconfig files (cluster endpoints + credentials)
+kubeconfig
+*.kubeconfig
+.kube/
+# Packaged charts & pulled dependencies
+*.tgz
+**/charts/*.tgz
+
+# --- Secrets & credentials ---
+.env
+.env.*
+*.pem
+*.key
+.aws/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Editors ---
+.vscode/
+.idea/
+*.swp
+*~
