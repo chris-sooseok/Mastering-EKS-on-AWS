@@ -7,13 +7,20 @@ metadata:
     nginx.ingress.kubernetes.io/rewrite-target: /
 spec:
   rules:
+    # hostname this rule applies to
     - host: "myweb.packt.com"
       http:
+        # a list of path rules under that host
         paths:
+        # how to compare the path
         - pathType: Prefix
+          # the path compare against
           path: "/login"
+          # where matching requests go
           backend:
             service:
-              name: myapp-ext
+              # Service name
+              name: myapp
+              # Service port
               port:
                 number: 80

@@ -1,0 +1,23 @@
+# A NodePort service exposes a static port, between 30000-32767 by default on
+# each worker node in the cluster, and then maps traffic back to port 80 (in the
+# configuration below, only port is defined, so the target port and the service
+# have the same value) on any Pod that matches the selector.
+# Since NodePort builds on top of ClusterIP, this also gets a cluster IP.
+# This means other pods can use that cluster IP DNS name `myapp-ext.default.svc.cluster.local`
+# to connect to the service.
+# Outside the cluster, you use `WorkerNodeIP:30496`, assuming port 30496 is assigned on node.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-ext
+spec:
+  type: NodePort
+  ports:
+    - protocol: TCP
+      # service port
+      port: 80
+      # pod port: when this missing, kubernetes sets it equal to port
+      targetPort: 80
+  selector:
+    app: simple-deployment-app

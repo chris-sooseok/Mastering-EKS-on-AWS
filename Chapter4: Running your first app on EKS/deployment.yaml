@@ -12,7 +12,6 @@ spec:
     metadata:
       labels:
         app: simple-deployment-app
-  
     spec:
       containers:
         - name: busybox
