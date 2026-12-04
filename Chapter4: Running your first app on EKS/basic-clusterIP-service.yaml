@@ -1,13 +1,3 @@
-# Use Service to expose the pods. Other cluster Pods or external systems reachs out to service
-# to access the pods, and Kubernetes wil load balance the requests over all the available Pods.
-# The service we create here is a ClusterIP service, which is only visible from inside the cluster.
-# It will expose port 80 and map that to port 9376 on any Pod that has a label: app=simple-deployment-app.
-# Once you create this service, you can check with: kubectl get svc -o wide
-# This service is visible in the cluster using the cluster DNS, so myapp.default.svc.cluster.local
-# will resolve to the IP assigned to this service.
-# To expose the service outside of the cluster, we need to use either a different service, an Ingress,
-# or Ingress Controller, or a load balancer.
-
 apiVersion: v1
 kind: Service
 metadata:

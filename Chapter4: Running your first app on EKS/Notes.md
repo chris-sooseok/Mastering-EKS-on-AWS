@@ -2,7 +2,7 @@
 
 A Service gives a group of pods one address that doesn't change, and it spreads incoming traffic across them.
 
-*   It picks pods by label
+*   It picks pods by label through selector.
 *   It deals with two ports:
     *   `port` is what clients connect to on the Service
     *   `targetPort` is where the app is listening inside the pod
@@ -35,7 +35,7 @@ It has two parts:
 *   The Ingress resource is just **the routing rules**, written in YAML.
 *   The Ingress controller is the program that reads the rules and actually forwards the traffic (e.g `NGINX`). Kubernetes doesn't include one, so you install one. The controller itself runs as ordinary pods behind a Service
 
-# How outside traffic gets in
+# How outside traffic flows
 
 ## Option A: ALB (the usual choice for web apps)
 
@@ -45,7 +45,7 @@ Internet -> ALB -> app Service -> app pods
 
 *   ALB  ≈ NLB + Ingress controller
 *   You write an Ingress and ClusterIP services for your apps
-*   AWS creates the ALB. The ALB is the ingress controller, so it does the routing itself
+*   AWS creates the ALB. The ALB is the ingress controller, so it does the routing itself.
 
 ## Option B: NLB + Ingress controller
 
@@ -54,7 +54,7 @@ Internet → NLB → Ingress controller → app Service -> app pods
 ```
 
 *   You install the Ingress controller (e.g NGINX).
-*   Load Balancer Service is NLB
+*   The ingress controller's Service creates a NLB.
 
 Conceptually they're the same: you write **Ingress rules**, something reads them and routes each request by host and path, and the traffic ends up at your app's **Service** and pods. Your `rules:` section would look the same in both.
 
