@@ -26,7 +26,6 @@ mychartname/
 |- templates/ # holds actual manifest for the deployment of your application
 ```
 
-&nbsp;
 
 # Deploying a sample app with Helm
 
@@ -71,7 +70,6 @@ helm history my-release
 kubectl api-resources --verbs=list -o name | xargs -n 1 kubectl get --show-kind -l app.kubernetes.io/instance=my-release --ignore-not-found -o name
 ```
 
-&nbsp;
 
 # Creating, deploying, updating, and rolling back a Helm chart
 
