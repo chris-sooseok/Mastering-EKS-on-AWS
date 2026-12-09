@@ -1,8 +1,6 @@
 # Understanding Helm
 
-As you try and cope with complex applications where you have multiple components, several dependencies between those, and the need to deploy and update these components frequently, you need a package manager.
-
-Helm can be considered the package management tool for Kubernetes.
+As you try and cope with complex applications where you have multiple components, several dependencies between those, and the need to deploy and update these components frequently, you need a package manager. Helm can be considered the package management tool for Kubernetes.
 
 For example, you can install Prometheus with:
 
@@ -15,10 +13,11 @@ There are some alternatives to Helm, namely `Kustomize`, which builds on layers 
 
 The basic configuration item in Helm is the chart. It has a standard file and directory structure.
 
-For example, you can create the structure with `helm create <chartname>`:
+For example, you can create the structure with:
 
-```
-mychartname/
+```shell
+$ helm create mychart
+mychart/
 |- .helmignore
 |- Chart.yaml # holds metadata about the chart you are packaging
 |- values.yaml # stores any values used for the deployment
@@ -31,7 +30,7 @@ mychartname/
 
 Previously, we deployed the NGINX ingress controller using the `kubectl create -f` command.
 
-If we want to install it using Helm, we perform the following tasks.
+If we want to install it using Helm, we perform the following tasks:
 
 1.  Add the public stable repository to your Helm configuration
 
@@ -51,7 +50,7 @@ helm repo update
 helm search repo nginx-stable
 ```
 
-4.  One of the charts will be `nginx-controller`, which can be installed with
+4.  One of the charts will be `nginx-controller`, which can be installed with:
 
 ```
 helm install my-release nginx-stable/nginx-ingress
@@ -73,4 +72,4 @@ kubectl api-resources --verbs=list -o name | xargs -n 1 kubectl get --show-kind 
 
 # Creating, deploying, updating, and rolling back a Helm chart
 
-Refer to the book.
+Refer to the book

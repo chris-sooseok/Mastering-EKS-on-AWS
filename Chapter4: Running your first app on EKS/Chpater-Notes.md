@@ -1,16 +1,18 @@
 # Introducing kubectl configuration
 
-In order to communicate with the cluster, the cluster details, such as the API endpoint DNS name and server certificate, need to be added to the `config` file, which is stored in `.kube` with the following command:
+In order to communicate with the cluster, the cluster details, such as the **API endpoint DNS name** and **server certificate**, need to be added to the `config` file, which is stored in `.kube` with the following command:
 
 ```
 aws eks update-kubeconfig --name mycluster --region eu-central-1
 ```
 
-> [!info]
+> [!info]aws eks update-config
 > 
-> First, you need to be authenticated with IAM user with permissions to the AWS EKS API. Log in with `aws login` to get the token.
+> First, you need to be authenticated with IAM user with permissions to the AWS EKS API.
 
 The file now contains a reference to the new cluster with the certificate data, API endpoint (server), and name:
+
+<span class="comment"></span><!--comment done 2026-12-08: Study CA-->
 
 ```yaml
 clusters:
@@ -43,11 +45,11 @@ users:
       provideClusterInfo: false
 ```
 
-> [!note] aws eks get-token
+> [!info] aws eks get-token
 > 
-> `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
-> 
-> The token is a pre-signed STS `GetCallerIdentity` **request**, base64-encoded and prefixed with `k8s-aws-v1`:
+> 3.  `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
+> 4.  On each kubectl call, the CLI runs `get-token`. The token is cached for about 14 minutes and stored in `.aws/`.
+> 5.  The token is a pre-signed STS `GetCallerIdentity` **request**, base64-encoded and prefixed with `k8s-aws-v1`:
 > 
 > ```
 > {
@@ -61,7 +63,7 @@ users:
 > }
 > ```
 > 
-> The EKS API server sends that request to STS (Security Token Service), which returns your IAM ARN. EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap. The cluster creator gets admin by default.
+> 4.  The EKS API server sends that request to STS (Security Token Service), which returns your IAM ARN. <span class="comment">EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap. The cluster creator gets admin by default.</span><!--comment 2026-12-08: Map this to chapter 6-->
 
 Finally, a K8s `context` is also created, which links the `cluster` and `user` configuration together:
 
@@ -220,7 +222,7 @@ k get po -o wide
 
 This service is visible in the cluster through the **cluster DNS**, so `myapp.default.svc.cluster.local` will resolve to the `ClusterIP` assigned to this service. To expose the service outside of the cluster, we need Ingress, Ingress controller, and Load Balancer.
 
-> [!info]Service
+> [!info] Service
 > 
 >  There are different types of Service. Each type follows this pattern:
 > 
@@ -383,25 +385,27 @@ This is a public load balancer (`internet-facing`), so the service is now reacab
 > NLB -> controller Service -> health-checked Node -> controller pods -> read Ingress -> pod Service -> pod
 > ```
 
-> [!info] How the NLB and the Service are tied together
+> [!info] How the NLB and the Service are connected together
 > 
-> *   The NLB's name comes from the Service's UID
-> *   The NLB is tagged with the owning Service and cluster: `kubernetes.io/service-name=ingress-nginx/ingress-nginx-controller` and `kubernetes.io/cluster/<cluster>=owned`.
-> *   The NLB only ever reaches nodes. Once traffic arrives on a NodePort, kube-proxy uses the Service's selector to forward it to the controller pods. So "which pods" is decided in K8s, not in AWS.
+> *   The NLB's name comes from the Service's UID.
+> *   The NLB is tagged with the owning Service and cluster:
+>     *   `kubernetes.io/service-name=ingress-nginx/ingress-nginx-controller`
+>     *   `kubernetes.io/cluster/<cluster>=owned`
+> *   The NLB only ever reaches nodes. Once traffic arrives on a NodePort, `kube-proxy` uses the Service's selector to forward it to the controller pods. So "which pods" is decided in K8s, not in AWS.
 
 > [!info] How NLB is created
 > 
 > *   **Trigger**: You create a Service with `type: LoadBalancer`.
-> *   **Watcher**: The service controller running inside the cloud-controller-manager notices the new Service and reads its annotations. Because of `aws-load-balancer-type: nlb`, it builds an NLB.
-> *   **Build**: it calls the AWS APIs to create:
+> *   **Watcher**: The service controller running inside the cloud-controller-manager notices the new Service and reads its annotations. It builds an NLB because of `aws-load-balancer-type: nlb`.
+> *   **Build**: The controller calls the AWS APIs to create:
 >     *   NLB with listeners on 80 and 443;
 >     *   a target group whose targets are your worker nodes on the NodePorts;
 >     *   a health check on the HealthCheck NodePort `32688`. That port exists because `externalTrafficPolicy: Local`, so only nodes that actually run a controller pod pass the check.
-> *   **Write Back**: it writes the NLB's DNS name into the Service's status, which is `LoadBalancer Ingress` line.
-> *   **Stay in Sync**: it keeps watching. When nodes join or leave, it updates the target group. When the Service is deleted, it deletes the NLB. 
+> *   **Write Back**: It writes the NLB's DNS name into the Service's status, which is `LoadBalancer Ingress` line.
+> *   **Stay in Sync**: It keeps watching. When nodes join or leave, it updates the target group. When the Service is deleted, it deletes the NLB.
 
 
-# There are several options of Load Balancer <span class="tag"></span><!--tag: custom-note-->
+# Several options of Load Balancer <span class="tag"></span><!--tag: custom-note-->
 
 ## Option A: ALB (the usual choice for web apps)
 
