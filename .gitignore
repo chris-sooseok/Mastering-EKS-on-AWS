@@ -3,6 +3,7 @@ Folder-Structure.README.md
 Links.md
 Commands.md
 *.csr
+mastering-eks-on-AWS.pdf
 
 # --- Terraform ---
 # Provider plugins & downloaded modules

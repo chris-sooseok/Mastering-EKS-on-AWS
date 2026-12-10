@@ -12,8 +12,6 @@ aws eks update-kubeconfig --name mycluster --region eu-central-1
 
 The file now contains a reference to the new cluster with the certificate data, API endpoint (server), and name:
 
-<span class="comment"></span><!--comment done 2026-12-08: Study CA-->
-
 ```yaml
 clusters:
 - cluster:
@@ -22,7 +20,19 @@ clusters:
     name: arn:aws:eks:us-east-2:555044956548:cluster/education-eks-pBlzJ2Q6ya
 ```
 
-It also contains a user section. By default, EKS will use an IAM identity, so there is no actual user data. Instead, the CLI command `aws eks get-token` is <span class="comment">used to get the identity token that's used by EKS to map the IAM user to a Kubernetes identity</span><!--comment 2026-12-08: Link chapter 6--> :
+> [!note] certificate-authority-data
+> 
+> `certificate-authority-data` is the cluster CA's public certificate stored in your `kubeconfig`.
+> 
+> EKS creates this CA when it creates the cluster, and it also signs the API server's TLS certificate.
+> 
+> `update-kubeconfig` gets it from the EKS `DescribeCluster` API. It isn't a secret; it contains only a public key, and anyone allowed to call the API gets the same value.
+> 
+> Only when the encrypted channel is trusted by verifying the API server's TLS with this public key, kubectl sends the bearer token, so it knows it is sending the token to a trusted entity.
+> 
+> Refer to [[Certificate-Authority]] for additional information.
+
+It also contains a user section. By default, EKS will use an IAM identity, so there is no actual user data. Instead, the CLI command `aws eks get-token` is used to get the identity token that's used by EKS to map the IAM user to a Kubernetes identity :
 
 ```yaml
 users:
@@ -48,8 +58,8 @@ users:
 > [!info] aws eks get-token
 > 
 > 3.  `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
-> 4.  On each kubectl call, the CLI runs `get-token`. The token is cached for about 14 minutes and stored in `.aws/`.
-> 5.  The token is a pre-signed STS `GetCallerIdentity` **request**, base64-encoded and prefixed with `k8s-aws-v1`:
+> 4.  On each kubectl call, the CLI runs `get-token`. The bearer token is cached for about 14 minutes and stored in `.aws/`.
+> 5.  The bearer token is a pre-signed STS `GetCallerIdentity` request, base64-encoded and prefixed with `k8s-aws-v1`:
 > 
 > ```
 > {
@@ -63,7 +73,7 @@ users:
 > }
 > ```
 > 
-> 4.  The EKS API server sends that request to STS (Security Token Service), which returns your IAM ARN. <span class="comment">EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap. The cluster creator gets admin by default.</span><!--comment 2026-12-08: Map this to chapter 6-->
+> 4.  The EKS API server sends that request to STS (Security Token Service), which returns your IAM ARN. EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap. The cluster creator gets admin by default.
 
 Finally, a K8s `context` is also created, which links the `cluster` and `user` configuration together:
 
