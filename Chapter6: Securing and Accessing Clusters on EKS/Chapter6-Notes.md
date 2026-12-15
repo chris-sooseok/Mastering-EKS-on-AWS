@@ -122,15 +122,19 @@ EKS is a managed service, so the control plane (API/etcd) servers run in a VPC m
 
 The steps needed to access EKS endpoint are as follows:
 
-1.  The initial requirement is to obtain the EKS cluster's DNS name. In most user access scenarios, this step has already been done using the `update-kubeconfig` command, but when worker nodes are created, they will make a call to the AWS EKS API (e.g. `eks.<region>.amazonaws.com`) to get the cluster configuration and DNS information[^1]. At time of writing, the AWS EKS API is a public API only (no private endpoint) so all worker nodes need access to the public API through a NAT internet, and/or transit gateway[^2].
+1.  The initial requirement is to obtain the EKS cluster's DNS name. In most user access scenarios, this step has already been done using the `update-kubeconfig` command, but when worker nodes are created, they will make a call to the AWS EKS API (e.g. `eks.<region>.amazonaws.com`) to get the cluster configuration and DNS information. At time of writing, the AWS EKS API is a public API only (no private endpoint) so all worker nodes need access to the public API through a NAT internet, and/or transit gateway.
 2.  For public endpoints, the DNS name resolves to a public NLB hosted in the AWS-managed VPC. This means all user and worker node communication goes through this public endpoint (although worker node traffic doesn't leave the backbone).
 3.  For a private endpoint, the DNS name resolves to the private endpoint attached to the customer's VPC (this uses a privately hosted Route 53 zone managed by AWS). More specifically, it resolves to a VPC private IP address, meaning it is only accessible in the VPC or through a private connection using a transit gateway, a VPC, and/or Direct Connect. In this case, the private connection between the customer's VPC and the VPC managed by AWS is bidirectional, being used by the controle plane and the users/worker nodes.
 
-[^1]: Managed node groups and the current EKS AMIs (Amazon Machine Images) usually receive the endpoint and CA **in their bootstrap user data**, so they don't call `DescribeCluster` at all.
-
-[^2]: AWSK EKS API can now be private too. AWS offers an AWS PrivateLink interface VPC endpoint for the EKS API (`com.amazonaws.<region>.eks`), so it is no longer public-only.
-
 It is possible to enable both public and private endpoints, in which case users can access the K8s API through the public NLB, and also through the private endpoint.
+
+> [!note] worker nodes reaching the AWS EKS API to get the cluster config and DNS info
+> 
+> Managed node groups and the current EKS AMIs (Amazon Machine Images) usually receive the endpoint and CA **in their bootstrap user data**, so they don't call `DescribeCluster` at all.
+
+> [!note] AWS EKS API private endpoint
+> 
+> AWS EKS API can now be private too. AWS offers an AWS PrivateLink interface VPC endpoint for the EKS API (`com.amazonaws.<region>.eks`), so it is no longer public-only.
 
 # Protecting EKS endpoints
 
@@ -139,10 +143,10 @@ On the whole, it is generally better to use private EKS endpoints. While accessi
 ```sh
 $ aws eks describe-cluster --name mycluster
 { 
-	"cluster": {
-	…….
-		"endpointPublicAccess": true,
-		"publicAccessCidrs": ["203.0.113.5/32 "]}}
+    "cluster": {
+    …….
+        "endpointPublicAccess": true,
+        "publicAccessCidrs": ["203.0.113.5/32 "]}}
 ```
 
 The EKS API network interfaces are protected by a separate security group that provides stateful IP ingress protection. So, while EKS private endpoints can only be accessed from the VPC or connected private networks, the security groups associated with the API endpoint (shown as `securityGroupIds` below) can be used as an additional control to restrict access to any specific IP addresses:
@@ -150,9 +154,9 @@ The EKS API network interfaces are protected by a separate security group that p
 ```shell
 $ aws eks describe-cluster --name mycluster
 {"cluster": {
-	………..
-		"securityGroupIds": ["sg-5656576d"],
-		"clusterSecurityGroupId": "sg-5657657s"}}
+    ………..
+        "securityGroupIds": ["sg-5656576d"],
+        "clusterSecurityGroupId": "sg-5657657s"}}
 ```
 
 Please note that the API security groups are different from the `clusterSecurityGroupId` security group, which is used to protect worker nodes.

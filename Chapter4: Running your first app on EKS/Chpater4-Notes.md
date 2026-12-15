@@ -30,7 +30,7 @@ clusters:
 > 
 > Only when the encrypted channel is trusted by verifying the API server's TLS with this public key, kubectl sends the bearer token, so it knows it is sending the token to a trusted entity.
 > 
-> Refer to [[Certificate-Authority]] for additional information.
+> Refer to [[Certificate-Authority]] for more details.
 
 It also contains a user section. By default, EKS will use an IAM identity, so there is no actual user data. Instead, the CLI command `aws eks get-token` is used to get the identity token that's used by EKS to map the IAM user to a Kubernetes identity :
 
@@ -58,7 +58,7 @@ users:
 > [!info] aws eks get-token
 > 
 > 3.  `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
-> 4.  On each kubectl call, the CLI runs `get-token`. The bearer token is cached for about 14 minutes and stored in `.aws/`.
+> 4.  On each kubectl call, the CLI runs `get-token`. The bearer token is cached and stored in `.aws/`.
 > 5.  The bearer token is a pre-signed STS `GetCallerIdentity` request, base64-encoded and prefixed with `k8s-aws-v1`:
 > 
 > ```
@@ -237,7 +237,7 @@ This service is visible in the cluster through the **cluster DNS**, so `myapp.de
 >  There are different types of Service. Each type follows this pattern:
 > 
 > *   `selector` picks pods by label
-> *   `port` is wht clients connect to on the Service
+> *   `port` is what clients connect to on the Service
 > *   `targetPort` is where the app is listening inside the pod
 > *   If you leave `targetPort` out, it's same as `port`
 > 
@@ -394,6 +394,8 @@ This is a public load balancer (`internet-facing`), so the service is now reacab
 > ```
 > NLB -> controller Service -> health-checked Node -> controller pods -> read Ingress -> pod Service -> pod
 > ```
+> 
+> <span class="comment"></span><!--comment 2026-12-11: Describe in more detail how this traffic reaches from NLB to the node itself-->
 
 > [!info] How the NLB and the Service are connected together
 > 
