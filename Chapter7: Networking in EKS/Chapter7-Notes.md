@@ -354,8 +354,8 @@ The CNI ingregrates with kubelet, which is **the primary K8s agent** that runs o
 > 8.  The plugin returns a JSON result (IP, interface) to containerd, which tells the kubelet the sandbox is ready.
 > 9.  The kubelet starts the app containers with CRI `CreateContainer/StartContainer`. They join the existing namespace, they all share `eth0` and the IP.
 > 10.  The kubelet reports `status.podIP` to the API server. From there:
->     *   the EndpointSlice controller adds the pod once it's ready;
->     *   kube-proxy and CoreDNS picks it up.
+>     \* the EndpointSlice controller adds the pod once it's ready;
+>     \* kube-proxy and CoreDNS picks it up.
 > 
 > When the pod is deleted, the same chain runs DEL: the veth and routes are removed, and `ipamd` returns the IP to the warm pool after a short cooldown.
 > 

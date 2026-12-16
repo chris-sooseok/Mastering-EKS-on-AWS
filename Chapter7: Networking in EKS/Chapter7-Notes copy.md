@@ -2,7 +2,7 @@
 
 K8s isn't prescriptive about external networking. This means it is possible to use multiple network plugins and configurations in K8s to meet security, latency, and operational requirements.
 
-In this chapter, we focus on how standard k8s Pod and cluster networking works and then discuss the similarities and differences in an AWS VPC. Specifically, we cover the following:
+In this chapter, we focus on how standard k8s Pod and cluster networking works and then discuss the similarities and differences in **an AWS VPC**. Specifically, we cover the following:
 
 *   [[#Understanding networking in Kubernetes]]
 *   [[#Getting to grips with basic AWS networking]]
@@ -17,13 +17,13 @@ K8s is designed to be extensible, and as such it supports multiple network imple
 *   Pods can communicate with all other Pods in the cluster using Pod IP address (without NAT)
 *   Isolation of Pods at the network level is performed using network policies
 
-For compliance reasaons, any K8s network implementation must be built to support the Container Network Interface (CNI) specification, which is a CNCF project. The CNI specification consists of guides and libraries for writing plugins to configure network interfaces in containers. There are many types and providers of CNI plugins, but they all allow Pods to connect to an external network and/or the allocation of Pod IP addresses.
+For compliance reasaons, any K8s network implementation must be built to support the **Container Network Interface** **(CNI)** specification, which is a CNCF project. The CNI specification consists of guides and libraries for writing plugins to configure network interfaces in containers. There are many types and providers of CNI plugins, but they all allow Pods to connect to an external network and/or the allocation of Pod IP addresses.
 
 Before we five into networking specifically for EKS, it's important to understand how networking generally works in k8s as most CNI implementations in K8s follow below network implementation pattern.
 
 # Network implementation in Kubernetes
 
-Containers in a Pod share a network namespace, which means they share the same IP address, network port space, and Ethernet inferface. The following diagram illustrates Pod-to-Pod connectivity within a node and across nodes in the same cluster.
+Containers in a Pod share a network namespace, which means they share the same IP address, network port space, and Ethernet inferface. The following diagram illustrates Pod-to-Pod connectivity within a node and across nodes in the same cluster:
 
 ![](images/Screenshot-2026-12-05-at-5.41.43-PM.png)
 
@@ -38,10 +38,32 @@ The CNI ingregrates with kubelet, which is the primary K8s agent that runs on al
 2.  Making any necessary changes on the host such as creating the `veth` interface and attaching it to the `Birdge0` and the `eth0` interfaces
 3.  Assigning an IP address to the interface and setting up the relevant route
 
-
-
-
-
+> [!note] kubelet
+> 
+> The kubelet is the K8s agent on every worker node. It's a system service (a `systemd` unit), and it's the node's link to the control plane.
+> 
+> The kubelet decides that a pod should exist on its node and asks for it to be built. The CNI plugin builds only the networking port. Between them sits a third piece: the **container runtime `containerd`**, which today is what actually calls the CNI.
+> 
+> | Job | What it does |
+> | --- | --- |
+> | **Registers the node** | Creates the Node object in the API server and sends regular heartbeats (node leases) |
+> | **Watches for pods** | Watches the API server for pods the **scheduler** assigned to _this_ node |
+> | **Makes them real** | Asks the container runtime to create the pod sandbox and start the containers |
+> | **Sets up the pod's environment** | Mounts volumes, injects Secrets and ConfigMaps, writes `/etc/resolv.conf` |
+> | **Keeps them healthy** | Runs liveness, readiness and startup probes; restarts failed containers |
+> | **Reports status** | Writes the pod's phase, conditions and **pod IP** back to the API server |
+> | **Enforces resources** | Applies CPU and memory limits through cgroups, and evicts pods under node pressure |
+> 
+> **What it doesn't do**:
+> 
+> *   It doesn't run containers itself. That's the runtime's job.
+> *   It doesn't build networking. That's the CNI plugin's job.
+> 
+> **Separation of concerns. Each piece does one job and can be replaced on its own:**
+> 
+> *   the kubelet handles pod lifecycle;
+> *   the runtime handles containers;
+> *   the CNI handles the network.
 
 Kubernetes adds further abstraction on top of the basic Pod networking. A Kubernetes cluster allows multiple replicas of the same Pod to be deployed across multiple hosts and allows ingress traffic to be routed to any one of those hosts. There are different types of service; we will focus on a NodePort service for this example. When a service is created, it will select (typically) Pods based on a label. It creates a new DNS name, virtual IP (ClusterIP), assigns a dynamic port on each node, and keeps a map of which nodes are hosting which Pods with the label defined in the service specifcation. This is shown in the following diagram:
 
