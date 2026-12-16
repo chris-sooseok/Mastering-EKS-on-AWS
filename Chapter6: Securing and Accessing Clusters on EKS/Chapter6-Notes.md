@@ -4,7 +4,7 @@ Kubernetes clsters have two categories of users: **service accounts** managed by
 
 Using the client certificates' plugin, users are considered authenticated when they furnish a valid certficate signed by the cluster's **certificate authority** (CA).
 
-With a valid certificate , K8s determines the username from the common name field in the **Subject** while the group information is provided in the **Organization** field. From this point onwards, the role-based access control **(RBAC)** sub-system determines whether the user is authorized to perform a particular operation on a resource.
+With a valid certificate , K8s determines the username from the common name field in the **Subject**ad while the grou/Users/sooseokk/Desktop/dev/studies/mastering-EKS-on-AWS/Chapter7: Networking in EKS/claude-responses/which are pods and which are not in the node.mdp information is provided in the **Organization** field. From this point onwards, the role-based access control **(RBAC)** sub-system determines whether the user is authorized to perform a particular operation on a resource.
 
 In order to generate the certificate for a normal user, you need to generate a PKI private key and CSR (CertificateSigningRequest) using a operating system tool such as OpenSSL and then export the CSR request in base64 encoding for signing by the cluster CA:
 

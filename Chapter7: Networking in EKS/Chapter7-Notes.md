@@ -11,7 +11,7 @@ K8s isn't prescriptive about external networking. This means it is possible to u
 > | Kubernetes defines | Plugins defines |
 > | --- | --- |
 > | **The** [[#^btr907\|network model]]: every pod gets its own IP, and pods reach each other without NAT | How pod IPs are allocated |
-> | **The interface**: [[#^fyi789\|CNI]] and the ADD/DEL | How packets travel between nodes (native routing, overlay, eBPF) |
+> | [[#^fyi789\|CNI]], the ADD/DEL interfaces | How packets travel between nodes (native routing, overlay, eBPF) |
 > | **NetworkPolicy**, as an API object only | Who enforces the policies, if anyone |
 > 
 > **Network plugins**: the implementations
@@ -37,7 +37,7 @@ K8s isn't prescriptive about external networking. This means it is possible to u
 > 
 > > [!note] Chaining plugins
 > > 
-> > Chaining is a several plugins in a row working on one interface (**virtual network card** inside the pod's network namespace `eth0`). Chaining is a general CNI mechanism, not something only used for mixing vendors. Any `.conflist` file is a **chain**, and the AWS VPC CNI's own conflist already chains several plugins. ^pyr968
+> > Chaining is a several plugins in a row working on one interface ( `eth0`). Chaining is a general CNI mechanism, not something only used for mixing vendors. Any `.conflist` file is a **chain**, and the AWS VPC CNI's own conflist already chains several plugins. ^pyr968
 > > 
 > > *   A `.conflist` file has a plugins array, and each entry is a separate executable in `/opt/cni/bin`.
 > > *   On `ADD`, the runtime calls them in order. Each plugin receives the previous plugin's result (`prevResult`) and can build on it.
@@ -295,26 +295,6 @@ K8s network communication happens in several ways, depending on the sources and 
 > *   Every packet goes through the host's routing and netfilter, so kube-proxy rules, NetworkPolicy and security groups for pods are always applied.
 > *   Delivery between nodes is plain VPC routing.
 
-> [!note] eth0
-> 
-> `eth0` is not namespace, it is the veth.
-> 
-> *   The network namespace is the pod's private network "room": its own interfaces, IPs, routing table, ARP table, iptables, and ports.
-> *   `eth0` is one interface inside that room.
-> *   `eth0` isn't paired with a veth. It is one send of the veth pair. `eniXXXX` is the other end, on the node.
-> 
-> ```
-> Pod network namespace (the room)        Node
->   lo    (127.0.0.1)
->   eth0  (10.0.100.170) ══ veth pair ══ eniXXXX ── node routing / netfilter ── node ENI ── VPC
-> ```
-> 
-> It lives in the node's Linux kernel, assigned to the pod's network namespace.
-> 
-> One kernel, many namespaces:
-> 
-> *   Each node runs one Linux kernel. 
-
 
 The CNI ingregrates with kubelet, which is **the primary K8s agent** that runs on all worker nodes. When a new Pod is created, it doesn't have a network interface. The kubelet will send an ADD command to the CNI, which is then responsible for the following:
 
@@ -374,8 +354,8 @@ The CNI ingregrates with kubelet, which is **the primary K8s agent** that runs o
 > 8.  The plugin returns a JSON result (IP, interface) to containerd, which tells the kubelet the sandbox is ready.
 > 9.  The kubelet starts the app containers with CRI `CreateContainer/StartContainer`. They join the existing namespace, they all share `eth0` and the IP.
 > 10.  The kubelet reports `status.podIP` to the API server. From there:
->     \* the EndpointSlice controller adds the pod once it's ready;
->     \* kube-proxy and CoreDNS picks it up.
+>     *   the EndpointSlice controller adds the pod once it's ready;
+>     *   kube-proxy and CoreDNS picks it up.
 > 
 > When the pod is deleted, the same chain runs DEL: the veth and routes are removed, and `ipamd` returns the IP to the warm pool after a short cooldown.
 > 
@@ -385,7 +365,7 @@ The CNI ingregrates with kubelet, which is **the primary K8s agent** that runs o
 >     *   the kubelet handles pod lifecycle;
 >     *   the runtime handles containers;
 >     *   the CNI handles the network.
-> 2.  Standard interfaces keep K8s "not prescriptive"
+> 2.  Stsandard interfaces keep K8s "not prescriptive"
 >     *   K8s ships no networking code for AWS, Azure or Calico. Any vendor that implements the CNI spec plugs in.
 >     *   The same goes for runtimes through CRI.
 > 
