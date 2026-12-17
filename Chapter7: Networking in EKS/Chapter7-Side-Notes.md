@@ -4,8 +4,6 @@
 
 Kubernetes sets the **rules** (every pod gets an IP; plugins are called through CNI) but builds nothing. When a node boots, the **`aws-node`** **DaemonSet** installs AWS's plugin and starts `ipamd`, which reserves VPC IPs in advance. When a pod is created, the **kubelet** asks **containerd** (through CRI) for a sandbox. containerd makes an empty **network namespace** and runs the plugin (through CNI). The plugin (`aws-cni`) gets an IP from `ipamd`, and connects the pod to the node with a **veth cable**: `eth0` on the pod end, `eniXXXX` on the node end. It also sets the pod's route to the **fake gateway** `169.254.1.1`. Once the pod is running, its IP flows into **EndpointSlices**, then **CoreDNS** and **kube-proxy** update. When the pod talks, DNS gives it a ClusterIP, every packet goes down the cable to the node, kube-proxy's rules swap the ClusterIP for a real pod IP, and the node or the VPC delivers it.
 
-(refer to this for checking if all information is included)
-
 ## 1\. The cast, grouped by layer
 
 | Layer | Who | One-line job |
@@ -18,8 +16,6 @@ Kubernetes sets the **rules** (every pod gets an IP; plugins are called through 
 | **Cluster app** (Deployment) | **CoreDNS** | Turns names into ClusterIPs |
 | **Kernel state** | Network namespaces, `eth0`/`eniXXXX`, routes, ARP tables, iptables, conntrack | Where the result actually lives |
 | **AWS** | VPC, real ENIs, EC2 API | Delivers packets between nodes by IP |
-
-(These are good brief definitions for each component)
 
 **Key distinction:** three things share the "VPC CNI" name
 
@@ -124,7 +120,7 @@ Pod: aws-node  (one per node, from the DaemonSet)
  Outside the node: VPC (which ENI owns which IP) · EC2 API · CoreDNS pods (a Deployment, ordinary pods)
 ```
 
-# The host's SNAT rules <span class="tag"></span><!--tag: custom-note-->
+# The host's SNAT rules 
 
 At startup, `ipamd` (inside `aws-node`) writes iptables rules into the host network namespace. On the node they show up as a chain called `AWS-SNAT-CHAIN-0`. The rule says: 
 
@@ -138,7 +134,7 @@ At startup, `ipamd` (inside `aws-node`) writes iptables rules into the host netw
 *   Traffic inside the VPC is not SNATed, so other VPC hosts see the real pod IP. That's the "first-class citizen" part.
 *   `AWS_VPC_K8S_CNI_EXTERNALSNAT=true` turns this off, when a NAT gateway does the translation instead.
 
-# ENIs <span class="tag"></span><!--tag: custom-note-->
+# ENIs
 
 ## ENI
 
@@ -190,8 +186,10 @@ Node in us-east-1a
  └─ ens7 (secondary)    subnet 100.64.1.0/24   → pod IPs
 ```
 
-## `ENIConfig`: where it's stored
+## `ENIConfig`
 
+*   `ENIConfig` belongs to one subnet, and a subnet belongs to one AZ.
+    *   This means if your cluster runs nodes in three AZs, you need three ENIConfigs.
 *   It's a CRD (Custom Resource Definition) that the VPC CNI add-on installs. It's cluster-scoped.
 *   Like any other object, it's stored in etcd behind the API server. `ipamd` reads it through a cached watch, using `aws-node`'s RBAC permissions. This is the same pattern as kube-proxy and CoreDNS watching Services.
 
@@ -236,10 +234,10 @@ spec:
 | **Out of a pod on a secondary ENI**, to the VPC | `ip rule from podIP to <VPC CIDR> lookup <table N>`, where table N sends it out of `ens6`. Needed because the VPC drops packets that don't leave through the ENI that owns the source IP (source/destination check) | `aws-cni` (the rule), `ipamd` (the per-ENI table) |
 | **Out of a pod, to outside the VPC** | iptables SNAT (`AWS-SNAT-CHAIN-0`) rewrites the source to the **primary ENI's primary IP**, because an IGW only translates primary IPs. Written once at node boot, since it's a per-node rule. Off when `AWS_VPC_K8S_CNI_EXTERNALSNAT=true` (a NAT gateway translates instead) | `ipamd` |
 
-## Route vs `ip rule:`
+## Route vs IP Rule`:`
 
-*   A **route** matches on **destination**: "which cable leads to this pod?" It handles traffic coming in.
-*   An **`ip rule`** matches on **source**: "which ENI must this pod's traffic leave through?" It handles traffic going out.
+*   A **Route** matches on **destination**: "which cable leads to this pod?" It handles traffic coming in.
+*   An **IP Rule** matches on **source**: "which ENI must this pod's traffic leave through?" It handles traffic going out.
 
 ```
 Node (us-east-1a)
