@@ -45,7 +45,7 @@ Pod: aws-node  (one per node, from the DaemonSet)
 4.  `aws-vpc-cni-init` copies the plugin binaries to `/opt/cni/bin/`.
 5.  The `aws-node` container:
     *   starts **`ipamd`**, which calls EC2 to attach ENIs and secondary IPs (the **warm pool**);
-        *   sets up the host's SNAT rules; [[#^mmz197|↗]]
+        *   sets up the host's SNAT rules; [[#The host's SNAT rules]]
         *   opens gRPC on `localhost:50051`;
     *   writes **`/etc/cni/net.d/10-aws.conflist`**.
 6.  The kubelet sees the CNI config and the node becomes **Ready**.
@@ -61,7 +61,7 @@ Pod: aws-node  (one per node, from the DaemonSet)
     1.  asks `ipamd` for an IP (via gRPC on `localhost:50051)`, and gets one from the warm pool;
     2.  creates a **veth pair**: `eth0` goes into the pod's namespace, `eniXXXX` stays on the host;
     3.  **pod side**: IP `/32` on `eth0`, `default via 169.254.1.1`, and a static ARP entry `169.254.1.1 → eniXXXX MAC`;
-    4.  **host side**: route `podIP dev eniXXXX` (plus an `ip rule` if the IP is on a secondary ENI). [[#^ftf122|↗]]
+    4.  **host side**: route `podIP dev eniXXXX` (plus an `ip rule` if the IP is on a secondary ENI). [[#Secondary ENIs and IP rule the non-routable pattern]]
 6.  `egress-cni` and `portmap` adjust the same interface. The chain returns its result.
 7.  **kubelet**: writes `/etc/resolv.conf` into the pod, then starts the app containers. They **join** the existing namespace. 
     *   At this point, the network namespace is not empty anymore. It contains `lo`, `eth0` with the pod IP, the routes (`default via 169.254.1.1`), and the static ARP entry.
@@ -124,71 +124,60 @@ Pod: aws-node  (one per node, from the DaemonSet)
  Outside the node: VPC (which ENI owns which IP) · EC2 API · CoreDNS pods (a Deployment, ordinary pods)
 ```
 
-# Questions
+# The host's SNAT rules <span class="tag"></span><!--tag: custom-note-->
 
-> [!question] The host's SNAT rules
-
-At startup, `ipamd` (inside `aws-node`) writes iptables rules into the host network namespace. On the node they show up as a chain called `AWS-SNAT-CHAIN-0`. The rule says: ^mmz197
+At startup, `ipamd` (inside `aws-node`) writes iptables rules into the host network namespace. On the node they show up as a chain called `AWS-SNAT-CHAIN-0`. The rule says: 
 
 *   if a packet comes from a pod and goes to an address outside the VPC CIDRs,
 *   rewrite its source to the node's primary IP (the primary IP of the primary ENI).
 
-Why this is needed:
+### Why this is needed:
 
 *   Pod IPs are secondary IPs.
 *   An IGW (Internet Gateway) only translates an ENI's primary private IP to a public IP. A packet with a pod's source IP would never come back from the internet.
 *   Traffic inside the VPC is not SNATed, so other VPC hosts see the real pod IP. That's the "first-class citizen" part.
 *   `AWS_VPC_K8S_CNI_EXTERNALSNAT=true` turns this off, when a NAT gateway does the translation instead.
 
-> [!question] IP rule and secondary ENIs
+# ENIs <span class="tag"></span><!--tag: custom-note-->
 
-**What an ENI is** ^ftf122
+## ENI
 
 *   An ENI (Elastic Network Interface) is a real VPC network card attached to an EC2 instance. It's visible in the AWS console.
 *   On the node it shows up as `ens5`, `ens6`… (or `eth0`, `eth1`…), in the node's host network namespace. It's never inside a pod.
 *   All ENIs on one instance must be in the same VPC and the same AZ (Availability Zone) as the instance, but they can be in different subnets.
 
-**Not to be confused with `eniXXXX`**
-
-|   | AWS ENI | `eniXXXX` |
-| --- | --- | --- |
-| What | A real VPC network card | A Linux virtual interface: the host end of a pod's veth pair |
-| How many | A few per node | One per pod |
-| Created by | EC2, at `ipamd`'s request | `aws-cni`, during `ADD` |
-| In the AWS console | ✅ | ❌ |
-
-**IPs on an ENI**
+## Primary and secondary IPs on an ENI
 
 |   | Primary private IP | Secondary private IPs |
 | --- | --- | --- |
 | How many | **Exactly one** per ENI (AWS requires it) | Zero or more, up to the instance type's limit |
-| Can be changed | No, fixed for the ENI's life | Added and removed freely |
-| Used by pods? | ❌ | ✅ **Pod IPs are always secondary IPs** |
+| Can be changed | Fixed for the ENI's life | Added and removed freely |
+| Used by | **Primary ENI's**: the node itself<br>**Secondary ENI's**: the ENI itself | Pods |
 
-**Primary ENI vs secondary ENIs**
+## Primary ENI vs secondary ENIs:
 
 *   **Primary ENI** (`ens5`): comes with the instance. Its primary IP is the node's IP (kubelet `InternalIP`, NodePort, SNAT source).
 *   **Secondary ENIs** (`ens6`…): attached later by `ipamd`. Each still has its own primary IP, used by the ENI itself and never given to a pod.
 
-**Who manages ENIs: `ipamd`**
+## Who manages ENIs: `ipamd`
 
 *   `ipamd` = IP Address Management daemon. AWS's design doc calls it L-IPAMD, where "Local" means it manages only its own node.
 *   It runs inside the `aws-node` DaemonSet pod, in the host network namespace (`hostNetwork: true`).
-*   What it does:
+*   It does:
     *   attaches ENIs and assigns secondary IPs through the EC2 API;
     *   keeps a warm pool so pods start fast, because attaching an ENI takes seconds;
     *   gives an IP to `aws-cni` on request (gRPC on the node's `localhost:50051`);
     *   writes each secondary ENI's route table, and the node's SNAT rules;
     *   returns IPs to the pool after pods are deleted.
 
-**Why secondary ENIs exist**
+## Usage of secondary ENIs
 
 1.  **IP capacity** (the main reason): each instance type limits ENIs per node and IPs per ENI, so more ENIs means more pod IPs.
 2.  **Custom networking**: pods get IPs from a different subnet than the node.
 3.  **Security groups for pods**: security groups attach to ENIs, so normally every pod on a node shares the node's SGs. A **trunk ENI** carries per-pod **branch ENIs**, so each pod can have its own SGs.
 4.  **Multus**: extra pod interfaces (`net1`…) often use secondary ENIs.
 
-**Custom networking: pods in a different subnet**
+# Custom networking: pods in a different subnet
 
 *   The primary ENI stays in the node's subnet and carries only the node's IP.
 *   Secondary ENIs are created in a pod subnet you choose, with their own security groups.
@@ -201,7 +190,7 @@ Node in us-east-1a
  └─ ens7 (secondary)    subnet 100.64.1.0/24   → pod IPs
 ```
 
-**`ENIConfig`: where it's stored**
+## `ENIConfig`: where it's stored
 
 *   It's a CRD (Custom Resource Definition) that the VPC CNI add-on installs. It's cluster-scoped.
 *   Like any other object, it's stored in etcd behind the API server. `ipamd` reads it through a cached watch, using `aws-node`'s RBAC permissions. This is the same pattern as kube-proxy and CoreDNS watching Services.
@@ -216,7 +205,7 @@ spec:
   securityGroups: [sg-0def...]
 ```
 
-**How it's applied**
+## How `ENIConfig` is applied
 
 1.  Turn it on with `AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG=true` on `aws-node`.
 2.  Each node finds its `ENIConfig`, either:
@@ -225,20 +214,20 @@ spec:
 3.  `ipamd` uses it only when it attaches a new ENI.
 4.  Changing it doesn't move ENIs that are already attached, so existing nodes must be replaced.
 
-**The trade-off**
+## The `ENIConfig` trade-off
 
 *   The primary ENI no longer hosts pods, so you lose a whole ENI's worth of capacity:
     *   `max pods = (ENIs − 1) × (IPs per ENI − 1) + 2`
     *   `m5.large`: (3 − 1) × 9 + 2 = **20**, down from 29.
 *   Prefix delegation is often turned on together with custom networking to make up for it.
 
-**Why use it: the non-routable pattern**
+# Secondary ENIs and IP rule: the non-routable pattern
 
 *   Nodes stay in a small routable range (for example `10.1.0.0/16`).
 *   Pods use a large non-routable range (`100.64.0.0/10`).
 *   On-prem never sees `100.64.x.x`. Outbound traffic is translated to the node's IP (SNAT) or by a private NAT gateway.
 
-**How traffic finds the right ENI**
+## How traffic finds the right ENI:
 
 | Direction | Mechanism | Set up by |
 | --- | --- | --- |
@@ -247,7 +236,7 @@ spec:
 | **Out of a pod on a secondary ENI**, to the VPC | `ip rule from podIP to <VPC CIDR> lookup <table N>`, where table N sends it out of `ens6`. Needed because the VPC drops packets that don't leave through the ENI that owns the source IP (source/destination check) | `aws-cni` (the rule), `ipamd` (the per-ENI table) |
 | **Out of a pod, to outside the VPC** | iptables SNAT (`AWS-SNAT-CHAIN-0`) rewrites the source to the **primary ENI's primary IP**, because an IGW only translates primary IPs. Written once at node boot, since it's a per-node rule. Off when `AWS_VPC_K8S_CNI_EXTERNALSNAT=true` (a NAT gateway translates instead) | `ipamd` |
 
-**Route vs `ip rule`**
+## Route vs `ip rule:`
 
 *   A **route** matches on **destination**: "which cable leads to this pod?" It handles traffic coming in.
 *   An **`ip rule`** matches on **source**: "which ENI must this pod's traffic leave through?" It handles traffic going out.
