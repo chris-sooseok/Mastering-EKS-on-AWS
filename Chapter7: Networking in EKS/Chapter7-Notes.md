@@ -261,3 +261,99 @@ Any Pods assigned an address from the `100.64.x.x` range (**Routing Domain 2**) 
 
 
 # Prefix addressing
+
+The default behavior with EC2 worker nodes involves allocating the number of addresses available to assign to Pods based on the number of IP addresses assigned to **ENIs** as well as the number of network interfaces (**secondary ENIs**) attached to your node. For example, the **m5.large** node can have up to 3 ENIs, and each ENI can have up to 10 IP addresses, so it can have:
+
+```
+3 ENIs * (10 IP addresses - 1 primary) + 2 (AWS CNI and kube-proxy pods per node) = 29 Pods per node
+```
+
+Version 1.9.0 or later of the VPC CNI supports **prefix assignment mode**. enabling you to run more Pods per node on AWS Nitro-based EC2 instance types. This is done by assigning `/28` IPv4 address prefixes to each of the host ENIs as long as you have enough space in your VPC CIDR range. Therefore, it has:
+
+```
+3 ENIs * (9 prefixes per ENI (without primary IP) * 16 IPs per prefix(/28)) + 2 = 434 Pods per node
+```
+
+> [!note] why + 2 for AWS CNI and kube-proxy pods
+> 
+> *   Because we are counting `max-pod` limit on a node and those two use the node's own IP (Primary IP).
+> *   The **scheduler** counts every pod on the node, whatever its network setup. Once the count reaches 29, it won't put another pod thre.
+> *   `aws-node` and `kube-proxy` are pods, so they count: they use 2 of the 29, even though they don't use any IP slots.
+
+> [!note] Prefix assignment mode
+> 
+> Everything looks same: ENIs, slots, the primary IP, ipamd, the warm pool. 
+> 
+> **Only what goes into each secondary slot changes**:
+> 
+> ```
+> Default mode (m5.large, one ENI)           Prefix mode (same ENI)
+> ens5                                       ens5
+>  ├─ primary IP 10.1.1.10  (node)            ├─ primary IP 10.1.1.10  (node)
+>  ├─ slot 1: 10.1.1.21     → 1 pod           ├─ slot 1: 10.1.1.32/28  → 16 pod IPs (.32–.47)
+>  ├─ slot 2: 10.1.1.22     → 1 pod           ├─ slot 2: 10.1.1.48/28  → 16 pod IPs (.48–.63)
+>  └─ … 9 slots             = 9 pods          └─ … 9 slots              = 144 pod IPs
+> ```
+> 
+> In the EC2 console, the ENI showss these under **IPv4 Prefix Delegation**, not as secondary IPs.
+> 
+> **How it works:**
+> 
+> 1.  You set `ENABLE_PREFIX_DELEGATION=true` on `aws-node`. This needs VPC CNI 1.9 or later, and a Nitro instance.
+> 2.  `ipamd` asks EC2 to assign `/28` prefixes to the ENI (`AssignPrivateIpAddresses` with a prefix count) instead of single IPs.
+> 3.  A pod starts. `aws-cni` asks `ipamd` for an IP, as before. `ipamd` hands out one free address from inside a prefix.
+> 4.  Nothing changes for the pod: it still gets a `/32` on `eth0`, `default via 169.254.1.1`, and the host route `podIP dev eniXXXX`.
+> 5.  When one prefix is full, `ipamd` uses the next one. When the ENI's prefixes are all used, it attaches another ENI, as before.
+> 
+> **It's faster too, not just bigger:**
+> 
+> *   **Default mode:** 16 pods means many EC2 API calls (IPs, plus ENI attaches).
+> *   **Prefix mode**: one API call gives 16 IPs. Pods start faster, and ipamd hits EC2 API rate limits less often.
+
+However, note that the K8s scalability guide recommends a maximum number of 110 Pods per node, and in most cases this will be the maxomum **enforced by the CNI**. Prefix addressing can be used in conjunction with non-routable addresses as it will only work if the VPC CIDR is able to allocate contiguous `/28` subnets from the VPC CIDR.
+
+
+# Configuring EKS networking using the VPC CNI
+
+## Disabling ENI source NAT 
+
+For more details, look at [[Chapter7-Side-Notes#The host's SNAT rules]].
+
+When Pod network traffic is destined for an IPv4 address outside of the VPC, by default, **vpc-cni** translates the address of each Pod to the IP address of the node that the Pod is running on based on the Pod's soure address (SNAT). This behavior is controlled by the `AWS_VPC_K8s_CNI_EXTERNALSNAT` variable, which is set to **false** by default.
+
+If you want to use a NAT such as the AWS NATGW, you need to disable this behavior using the following command:
+
+```shell
+kubectl set env daemonset aws-node -n kube-system AWS_VPC_K8s_CNI_EXTERNALSNAT=true
+```
+
+## Configuring custom networking
+
+When Pods are created, their ENI will use the security groups and subnet of the node's primary network interface. Custom networking allows the use of a different security gorup of subnet within the same VPC, and we've already described a use case ([[#Non-routable secondary addresses]]) that requires this configuration. 
+
+To enable custom networking, you first need to have configured the required security groups and subnets in your VPC. Then you can run the following command:
+
+```
+kubectl set env daemonset aws-node -n kube-system AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG=true
+```
+
+You will need to create an `ENIConfig` file that defines the required subnets and security groups. Note that the name is set to the AZ the subnet is in; this is a best practice and allows EKS to automatically assign the right subnet based on the node/AZ combination a Pod is deployed to:
+
+```yaml
+apiVersion: crd.k8s.amazonaws.com/v1alpha1
+kind: ENIConfig
+metadata:
+name: eu-central-1a
+spec:
+securityGroups:
+- sg-67346437643864389
+subnet: subnet-7847489798437
+```
+
+You apply the configuration using `kubectl apply`.
+
+Then, you can apply the following command to automatically map to the right ENIConfig based on the AZ (`topology.kubernetes.io/zone`) label:
+
+```
+kubectl set env daemonset aws-node -n kube-system ENI_CONFIG_LABEL_DEF=topology.kubernetes.io/zone
+```
