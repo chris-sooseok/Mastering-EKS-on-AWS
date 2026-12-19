@@ -5,7 +5,7 @@ source: [https://www.youtube.com/watch?v=T4Df5_cojAs](https://www.youtube.com/wa
 1.  Any message encrypted with Bob's public key can only be decrypted with Bob's private key.
 2.  Anyone with access to Alice's public key can verify that a message (certificate) could only have been created by someone (Alice) with access to Alice's private key.
 
-# How a client knows to trust a service?
+# How does a client know to trust a service?
 
 ![](images/Screenshot-2026-12-10-at-1.10.46-PM.png)
 

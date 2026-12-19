@@ -1,16 +1,16 @@
-# Introducing kubectl configuration
+# yIntroducing kubectl configuration <span class="tag"></span><!--tag: kubectl-->
 
-In order to communicate with the cluster, the cluster details, such as the **API endpoint DNS name** and **server certificate**, need to be added to the `config` file, which is stored in `.kube` with the following command:
+In order to communicate with the cluster, the cluster details, such as the **API endpoint DNS name** and **server certificate**, all need to be added to the `kubeconfig` file, which is stored as `.kube/config` with the following command:
 
 ```
 aws eks update-kubeconfig --name mycluster --region eu-central-1
 ```
 
-> [!info]aws eks update-config
+> [!important]aws eks update-config
 > 
-> First, you need to be authenticated with IAM user with permissions to the AWS EKS API.
+> In order to run the command, you first need to be authenticated with IAM user with permissions to the AWS EKS API. ^tdf537
 
-The file now contains a reference to the new cluster with the certificate data, API endpoint (server), and name:
+The file now contains a reference to the new cluster with the certificate data, API endpoint (server), and name as shown below:
 
 ```yaml
 clusters:
@@ -20,19 +20,27 @@ clusters:
     name: arn:aws:eks:us-east-2:555044956548:cluster/education-eks-pBlzJ2Q6ya
 ```
 
-> [!note] certificate-authority-data
+> [!question]What is certificate-authority-data?
 > 
-> `certificate-authority-data` is the cluster CA's public certificate stored in your `kubeconfig`.
+> `certificate-authority-data` is the cluster **CA's public key** stored in your `kubeconfig`.
 > 
-> EKS creates this CA when it creates the cluster, and it also signs the API server's TLS certificate.
+> EKS creates the CA when it creates the cluster, and it also signs the API server's TLS certificate.
 > 
-> `update-kubeconfig` gets it from the EKS `DescribeCluster` API. It isn't a secret; it contains only a public key, and anyone allowed to call the API gets the same value.
+> The command `update-kubeconfig` gets the public key from calling the EKS `DescribeCluster` API.
 > 
-> Only when the encrypted channel is trusted by verifying the API server's TLS with this public key, kubectl sends the bearer token, so it knows it is sending the token to a trusted entity.
+> It contains only a public key, and anyone allowed to call the API [[#^tdf537|↗]] can get the same value.
 > 
-> Refer to [[Certificate-Authority]] for more details.
+> Only when the encrypted channel is trusted by verifying the API server's TLS with this public key, `kubectl` sends the **bearer token** to the server, so it knows it is sending the token to a trusted entity.
 
-It also contains a user section. By default, EKS will use an IAM identity, so there is no actual user data. Instead, the CLI command `aws eks get-token` is used to get the identity token that's used by EKS to map the IAM user to a Kubernetes identity :
+> [!question] How does the cluster CA's public key help verify the API server's identity?
+> 
+> The API server presents its own public key (certificate), signed by the cluster CA.
+> 
+> Then, we can verify whether the certificate can be really trusted by verifying it with the cluster CA's public in our hands.
+> 
+> The example in [[Certificate-Authority#How does a client know to trust a service?]] also illustrates how a client can trust a server.
+
+It also contains a `user` section. By default, EKS will use an IAM identity, so there is no actual user data. Instead, the CLI command `aws eks get-token` is used to get the **bearer token** that's used by EKS to map the IAM user to a k8s identity. An example of the configuration is shown below:
 
 ```yaml
 users:
@@ -55,25 +63,26 @@ users:
       provideClusterInfo: false
 ```
 
-> [!info] aws eks get-token
+> [!question] When is aws eks get-token stored in kubeconfig used for the server to authenticate?
 > 
-> 3.  `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
-> 4.  On each kubectl call, the CLI runs `get-token`. The bearer token is cached and stored in `.aws/`.
-> 5.  The bearer token is a pre-signed STS `GetCallerIdentity` request, base64-encoded and prefixed with `k8s-aws-v1`:
+> 1.  `exec` tells kubectl to run `aws eks get-token --cluster-name <cluster> --region <region>`.
+> 2.  On each kubectl call, the CLI runs `get-token` to retrieve a **bearer token**. Then, it is cached in `.aws/`.
+> 3.  The **bearer token** is a pre-signed STS `GetCallerIdentity` request which is base64-encoded and prefixed with `k8s-aws-v1` as shown below:
 > 
-> ```
+> ```sh
 > {
 >     "kind": "ExecCredential",
 >     "apiVersion": "client.authentication.k8s.io/v1beta1",
 >     "spec": {},
 >     "status": {
 >         "expirationTimestamp": "2026-12-08T21:33:35Z",
->         "token": "k8s-aws-v1...."
->     }
+>         "token": "k8s-aws-v1...." # pre-signed STS request
+>     } 
 > }
 > ```
 > 
-> 4.  The EKS API server sends that request to STS (Security Token Service), which returns your IAM ARN. EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap. The cluster creator gets admin by default.
+> 4.  The EKS API server sends that request to **STS** (Security Token Service), which returns your **IAM ARN**. EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap.
+> 5.  The cluster creator automatically gets admin identity by default so that the IAM user used to create the cluster has the admin access.
 
 Finally, a K8s `context` is also created, which links the `cluster` and `user` configuration together:
 
@@ -100,8 +109,9 @@ Then, verify the connectivity with:
 k version
 ```
 
+Now we have set up the basic configuration needed to communicate with the cluster, we deploy our first pod.
 
-# Deploying a Pod using the kubectl command
+# Deploying a Pod using the kubectl command <span class="tag"></span><!--tag: pod-->
 
 You can use the `kubectl run` command to quickly deploy and attach your CLI session to a Pod using:
 
@@ -134,14 +144,14 @@ status: {}
 
 The deployment process is as follows:
 
-1.  The `kubectl run` command will create the manifest for the Pod and submit it to the K8s API.
+1.  The `kubectl run` command will create the manifest for the Pod and submit it to the API server.
 2.  The API server will persist the Pod specification (spec) in etcd.
-3.  The scheduler will pick up the new Pod spec, review it, and through a process of filtering and scoring, select a worker node to deploy the resource onto and mark the Pod spec for this node **(for below use)**.
+3.  The scheduler will pick up the new Pod spec, review it, and through a process of filtering and scoring, select a worker node to deploy the resource onto and mark the Pod spec for this node.
 4.  On the node, the kubelet agent is monitoring the cluster etcd, and if a new Pod spec is found, the spec is used to create the Pod on the node.
 5.  Once the Pod has started, your kubectl session will attach to the Pod (`-it`).
 
 
-# Deploying a Pod using a K8s Deployment
+# Deploying a Pod using a K8s Deployment <span class="tag"></span><!--tag: deployment-->
 
 A Deployment adds a further layer of abstraction on top of a Pod; it allows you to deploy a Pod specification and supports scaling those Pods and updating the Pod images. 
 
@@ -161,8 +171,7 @@ simple-deployment   2/2     2            2           5h6m
 
 The Deployment is a composite type, and it contains the Deployment itself, the Pods, and a **ReplicaSet**, which is used to maintain the desired state of the Pods per Deployment.
 
-
-# Modifying your Deployment
+# Modifying your Deployment 
 
 You can scale the deployment with:
 
@@ -183,9 +192,9 @@ k rollout status deployment/simple-deployment
 ```
 
 
-# Exposing your Deployment (Service)
+# Exposing your Deployment (Service) <span class="tag"></span><!--tag: service-->
 
-While we have deployed the pods using a Deployment, in order for other Pods/Deployment to communicate with these Pods, they must use the Pods IP address. A better way to expose these Pods is by using a **service**, which means other cluster Pods or external systems can use, and Kubernetes will load balance the requests over all the available Pods.
+While we have deployed the pods using a Deployment, in order for other Pods/Deployment to communicate with these Pods, they must use the Pods IP address. A better way to expose these Pods is by using a **service**, which means other cluster Pods or external systems can use the service, and Kubernetes will load balance the requests over all the available Pods.
 
 Deploy a service with:
 
@@ -193,7 +202,7 @@ Deploy a service with:
 k create -f basic-clusterIP-service.yaml
 ```
 
-The service we create is a `ClusterIP` service, which means it is only visible from inside the cluster. It will expose port `80` and map that to port `9376` on any Pod that has the label that the selector matches.
+The service we create is a `ClusterIP` service, which means it is only visible from **inside the cluster**. It will expose port `80` and map that to port `9376` on any Pod which the service's `selector` field matches with.
 
 Validate the service with:
 
@@ -203,7 +212,7 @@ NAME         TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE     SELECTOR
 myapp        ClusterIP   172.20.78.52   <none>        80/TCP    18s     app=simple-deployment-app
 ```
 
-If we look deeper at the service using `k describe service myapp`, we can see the `Endpoints`, which contains the IP addresses of the **Pods** that selector matched:
+If we look deeper at the service using `k describe service myapp`, we can see the `Endpoints`, which contains the IP addresses of the Pods that the `selector` matched:
 
 ```yaml
 Name:                     myapp
@@ -230,16 +239,16 @@ Verify Pods IP addresses with:
 k get po -o wide
 ```
 
-This service is visible in the cluster through the **cluster DNS**, so `myapp.default.svc.cluster.local` will resolve to the `ClusterIP` assigned to this service. To expose the service outside of the cluster, we need Ingress, Ingress controller, and Load Balancer.
+This service is visible in the cluster through the **cluster DNS**, so the DNS will resolve the name `myapp.default.svc.cluster.local` to this service's `ClusterIP 127.20.78.52`. 
 
-> [!info] Service
+> [!info] More about Service
 > 
 >  There are different types of Service. Each type follows this pattern:
 > 
-> *   `selector` picks pods by label
-> *   `port` is what clients connect to on the Service
-> *   `targetPort` is where the app is listening inside the pod
-> *   If you leave `targetPort` out, it's same as `port`
+> *   `selector` picks pods by label;
+> *   `port` is what clients connect to;
+> *   `targetPort` is where the app is listening inside the pod;
+> *   If you leave `targetPort` out, it's set same as `port.`
 > 
 > These three Service types build on each other:
 > 
@@ -251,19 +260,20 @@ This service is visible in the cluster through the **cluster DNS**, so `myapp.de
 > 
 > "Build on each other" means a LoadBalancer Service also has a NodePort, and a NodePort Service also has a ClusterIP. Each type adds one more way in.
 
+To expose the service outside of the cluster, we need **Ingress**, **Ingress controller**, and **Load Balancer**.
 
-# Using a NodePort Service
+# Using a NodePort Service <span class="tag"></span><!--tag: service-->
 
 A `NodePort` service exposes a (public) static port, between `30000-32767` by default on each worker node in the cluster, and then maps traffic back to port 80 on any Pod that matches the selector (look `basic-nodeport-service.yaml`).
 
-Check the service with `kubectl get service`:
+Check the NodePort Service with `kubectl get service`:
 
 ```
 NAME         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
 myapp-ext    NodePort    172.20.67.211   <none>        80:32015/TCP   5s
 ```
 
-> [!note]
+> [!note]Accessing NodePort
 > 
 > With NodePort, clients can connect to pods from outside using `curl http://<external-node-IP>:32691`, assuming the nodes have `EXTERNAL-IP` and SG allowing the port from the client's IP.
 
@@ -273,12 +283,11 @@ Check the node IP with:
 k get nodes -o wide
 ```
 
+# Using an Ingress <span class="tag"></span><!--tag: ingress-->
 
-# Using an Ingress
+An Ingress builds on top of services by providing a mechanism to **expose HTTP/HTTPS routes outside of the cluster**. An Ingress is independent of the underlying services, so a typical use case is to use a single Ingress to provide a central entry point for multiple (micro) services. To use an Ingress, you need an **Ingress controller**; this is not provided by Kubernetes, so you have to install one (e.g NGINX Ingress controller).
 
-An Ingress builds on top of services by providing a mechanism to expose HTTP/HTTPS routes outside of the cluster. An Ingress is independent of the underlying services, so a typical use case is to use a single Ingress to provide a central entry point for multiple (micro) services. To use an Ingress, you need an Ingress controller; this is not provided by Kubernetes, so it must be installed (e.g NGINX Ingress controller).
-
-To install the NGINX Ingress controller with no cloud extensions, you can use the following command:
+For example, to install the NGINX Ingress controller with no cloud extensions, you can use the following command:
 
 ```
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.2.0/deploy/static/provider/baremetal/deploy.yaml
@@ -292,15 +301,21 @@ NAME                       TYPE       CLUSTER-IP       EXTERNAL-IP   PORT(S)    
 ingress-nginx-controller   NodePort   172.20.234.123   <none>        80:30098/TCP,443:31986/TCP   5s
 ```
 
-You can see the Ingress controller is exposed as a NodePort service listening on 30098 for HTTP connections and 31986 for HTTPS connections. Normally, we would place a load balancer in front of this NodePort service.
+You can see the Ingress controller is exposed as a `NodePort` service listening on `30098` for HTTP connections and `31986` for HTTPS connections. Normally, we would place a **load balancer** in front of this NodePort service (which we do in the next example [[#Using an AWS Load Balancer]]).
 
-We can use this Ingress service (controller) to simply expose a URL using the `ingress.yaml`.
+> [!important] Ingress controller pods are behind a Service
+> 
+> Ingress controller are also just like ordinary pods deployed onto our nodes.
+> 
+> Thus, to access one of them, we also reach out through its Service.
+
+For now, we can use this previous Service and simply expose a URL using the `ingress.yaml`.
 
 The Ingress we create uses `annotations` to configure the Ingress controller we created, with the path rules in the `spec` section. The rule states when a request arrives for `myweb.packt.com/login`, you need to send it to the `myapp` service on port 80 and rewrite `/login` to just `/`.
 
-> [!info] Ingress
+> [!info] Ingress works at layer 7
 > 
-> Ingress works on one level up, at HTTP (layer 7), and routes requests by hostname and path:
+> Ingress works at layer 7 (HTTP), and routes requests by hostname and path:
 > 
 > ```
 > shop.example.com/api    →  api Service
@@ -315,10 +330,9 @@ The Ingress we create uses `annotations` to configure the Ingress controller we 
 > *   The Ingress resource is just **the routing rules**, written in YAML.
 > *   The Ingress controller (e.g `NGINX`) is the program that reads the rules and actually forwards the traffic. Kubernetes doesn't include one, so you install one. The controller itself also runs as ordinary pods behind a Service.
 
+# Using an AWS Load Balancer <span class="tag"></span><!--tag: load-balancer-->
 
-# Using an AWS Load Balancer
-
-As we have an Ingress controller, exposed as a NodePort, and the underlying service(s), we could simply create a load balancer and create a target group for the worker nodes. However, we want to integrate the Ingress controller and load balancer so that as the Ingress controller scales and changes, the load balancer configuration will also change.
+As we have an Ingress controller, exposed as a `NodePort`, and the underlying service(s), we could simply create a load balancer and create a target group for the worker nodes and the Ingress controller `NodePort` port. However, we want to integrate the Ingress controller and load balancer so that as the Ingress controller scales and changes, the load balancer configuration will also change.
 
 Deploy NGINX Ingress controller integrated with AWS load balancer:
 
@@ -349,13 +363,13 @@ LoadBalancer Ingress:     a48c4aaa5b1f546ebbbdf4164a13843a-8243e5fe96c0866a.elb.
 Port:                     http  80/TCP
 TargetPort:               http/TCP
 AppProtocol:              http
-NodePort:                 http  32337/TCP
-Endpoints:                10.0.100.170:80 # Contoller Pod IP + port
+NodePort:                 http  32337/TCP # NodePort port
+Endpoints:                10.0.100.170:80 # Contoller Pod IP:port
 Port:                     https  443/TCP
 TargetPort:               https/TCP
 AppProtocol:              https
-NodePort:                 https  30117/TCP
-Endpoints:                10.0.100.170:443 
+NodePort:                 https  30117/TCP # Nodeport port
+Endpoints:                10.0.100.170:443 # Controller Pod IP:port
 Session Affinity:         None
 External Traffic Policy:  Local
 Internal Traffic Policy:  Cluster
@@ -371,53 +385,50 @@ We can see the load balancer with `aws elbv2 describe-load-balancers --region us
 
 ```yaml
 {
-    "LoadBalancers": [
-        {
-            "LoadBalancerArn": "arn:aws:elasticloadbalancing:us-east-2:555044956548:loadbalancer/net/a816d5ed68c6e4345a89fbf858d12617/fcc78129bc86d25a",
-            "DNSName": "a816d5ed68c6e4345a89fbf858d12617-fcc78129bc86d25a.elb.us-east-2.amazonaws.com",
-            "CanonicalHostedZoneId": "ZLMOA37VPKANP",
-            "CreatedTime": "2026-12-08T18:44:01.535000+00:00",
-            "LoadBalancerName": "a816d5ed68c6e4345a89fbf858d12617",
-            "Scheme": "internet-facing",
-            "VpcId": "vpc-02d32456611240269",
+  "LoadBalancers": [
+     {
+        "LoadBalancerArn": "arn:aws:elasticloadbalancing:us-east-2:555044956548:loadbalancer/net/a816d5ed68c6e4345a89fbf858d12617/fcc78129bc86d25a",
+         "DNSName": "a816d5ed68c6e4345a89fbf858d12617-fcc78129bc86d25a.elb.us-east-2.amazonaws.com",
+         "CanonicalHostedZoneId": "ZLMOA37VPKANP",
+         "CreatedTime": "2026-12-08T18:44:01.535000+00:00",
+         "LoadBalancerName": "a816d5ed68c6e4345a89fbf858d12617",
+         "Scheme": "internet-facing",
+         "VpcId": "vpc-02d32456611240269",
 ...
-        }
-    ]
+      }
+  ]  
 }
 ```
 
-This is a public load balancer (`internet-facing`), so the service is now reacable (through Ingress controller) from the internet.
-
+This is a public load balancer (`internet-facing`), so the service is now reacable (through Ingress controller) from the internet. You can access the link using the `DNSName` of the load balancer.
 
 > [!info] Traffic flow
 > 
 > ```
-> NLB -> controller Service -> health-checked Node -> controller pods -> read Ingress -> pod Service -> pod
+> NLB -> reads controller Service -> health-checked Node -> kube-proxy sends it to controller pods -> reads Ingress -> reads pod Service(s) -> controller sends it to target pod
 > ```
-> 
-> <span class="comment"></span><!--comment 2026-12-11: Describe in more detail how this traffic reaches from NLB to the node itself-->
 
-> [!info] How the NLB and the Service are connected together
+> [!question]How are the NLB and the Service connected together?
 > 
 > *   The NLB's name comes from the Service's UID.
 > *   The NLB is tagged with the owning Service and cluster:
 >     *   `kubernetes.io/service-name=ingress-nginx/ingress-nginx-controller`
 >     *   `kubernetes.io/cluster/<cluster>=owned`
-> *   The NLB only ever reaches nodes. Once traffic arrives on a NodePort, `kube-proxy` uses the Service's selector to forward it to the controller pods. So "which pods" is decided in K8s, not in AWS.
+> *   The NLB only ever reaches **nodes**. Once traffic arrives at a specific node on its listening `NodePort` , `kube-proxy` uses the Service's selector to forward it to the **controller pods**.
 
-> [!info] How NLB is created
+> [!question] How is NLB created?
 > 
-> *   **Trigger**: You create a Service with `type: LoadBalancer`.
-> *   **Watcher**: The service controller running inside the cloud-controller-manager notices the new Service and reads its annotations. It builds an NLB because of `aws-load-balancer-type: nlb`.
-> *   **Build**: The controller calls the AWS APIs to create:
+> 1.  **Trigger**: You create a Service with `type: LoadBalancer`.
+> 2.  **Watcher**: The **service controller** running inside the cloud-controller-manager notices the new Service and reads its annotations. Then, it builds an NLB because it sees the field `aws-load-balancer-type: nlb`.
+> 3.  **Build**: The controller calls the AWS API server to create:
 >     *   NLB with listeners on 80 and 443;
 >     *   a target group whose targets are your worker nodes on the NodePorts;
 >     *   a health check on the HealthCheck NodePort `32688`. That port exists because `externalTrafficPolicy: Local`, so only nodes that actually run a controller pod pass the check.
-> *   **Write Back**: It writes the NLB's DNS name into the Service's status, which is `LoadBalancer Ingress` line.
-> *   **Stay in Sync**: It keeps watching. When nodes join or leave, it updates the target group. When the Service is deleted, it deletes the NLB.
+> 4.  **Write Back**: It writes the **NLB's DNS name** into the Service's status, which is `LoadBalancer Ingress` line.
+> 5.  **Stay in Sync**: It keeps watching. When nodes join or leave, it updates the target group. When the Service is deleted, it deletes the NLB.
 
 
-# Several options of Load Balancer <span class="tag"></span><!--tag: custom-note-->
+# Several options of Load Balancer<span class="tag"></span><!--tag: load-balancer--><span class="tag"></span><!--tag: custom-note-->
 
 ## Option A: ALB (the usual choice for web apps)
 
@@ -425,9 +436,9 @@ This is a public load balancer (`internet-facing`), so the service is now reacab
 Internet -> ALB -> app Service -> app pods
 ```
 
-*   ALB  ≈ NLB + Ingress controller
-*   You write an Ingress and ClusterIP services for your apps
-*   AWS creates the ALB. The ALB is the ingress controller, so it does the routing itself.
+*   ALB  ≈ NLB + Ingress controller;
+*   You write an Ingress and ClusterIP services for your app pods;
+*   AWS creates the ALB. The ALB is the Ingress controller, so it does the routing itself.
 
 ## Option B: NLB + Ingress controller
 
@@ -438,13 +449,13 @@ Internet → NLB → Ingress controller pod → app Service -> app pods
 *   You install the Ingress controller (e.g NGINX).
 *   The ingress controller's Service creates a NLB.
 
-Conceptually they're the same: you write Ingress rules, something reads them and routes each request by host and path, and the traffic ends up at your app's Service and pods. Your `rules:` section would look the same in both.
+**Conceptually they're the same**: you write Ingress rules, something reads them and routes each request by host and path, and the traffic ends up at your app's Service and pods. Your `rules:` section in Ingress would look the same in both.
 
 The difference is who does the routing, and where:
 
 |   | Option A | Option B |
 | --- | --- | --- |
-| Who reads the Ingress rules | The ALB | NGINX (or another in-cluster controller) |
+| Who reads the Ingress rules | The ALB | NGINX |
 | Where it runs | Outside the cluster, managed by AWS | Inside your cluster, as pods you run |
 | Pieces | 1 (ALB) | 2 (NLB + controller) |
 | Ingress class | `alb` | `nginx` |
