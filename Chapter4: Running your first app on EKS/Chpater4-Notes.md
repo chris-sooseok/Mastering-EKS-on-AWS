@@ -1,6 +1,6 @@
-# yIntroducing kubectl configuration <span class="tag"></span><!--tag: kubectl-->
+# Introducing kubectl configuration <span class="tag"></span><!--tag: kubectl-->
 
-In order to communicate with the cluster, the cluster details, such as the **API endpoint DNS name** and **server certificate**, all need to be added to the `kubeconfig` file, which is stored as `.kube/config` with the following command:
+In order to communicate with the cluster, the cluster details, such as the **API endpoint DNS name** and **server TLS certificate**, all need to be added to the `kubeconfig` file, which is stored as `.kube/config` with the following command:
 
 ```
 aws eks update-kubeconfig --name mycluster --region eu-central-1
@@ -10,7 +10,7 @@ aws eks update-kubeconfig --name mycluster --region eu-central-1
 > 
 > In order to run the command, you first need to be authenticated with IAM user with permissions to the AWS EKS API. ^tdf537
 
-The file now contains a reference to the new cluster with the certificate data, API endpoint (server), and name as shown below:
+The file now contains a reference to the new cluster with the TLS certificate data, API endpoint (server), and name as shown below:
 
 ```yaml
 clusters:
@@ -82,7 +82,11 @@ users:
 > ```
 > 
 > 4.  The EKS API server sends that request to **STS** (Security Token Service), which returns your **IAM ARN**. EKS then looks up which K8s identity that ARN maps to, using access entries or the older `aws-auth` ConfigMap.
-> 5.  The cluster creator automatically gets admin identity by default so that the IAM user used to create the cluster has the admin access.
+> 5.  The cluster creator automatically gets admin identity by default so that the IAM user used to create the cluster has the admin access. ^wxn636
+
+> [!note] aws-auth
+> 
+> For more details about how `aws-auth` ConfigMap works, look at [[Chapter6-Notes#Configuring the aws-auth Config Map]].
 
 Finally, a K8s `context` is also created, which links the `cluster` and `user` configuration together:
 
@@ -107,6 +111,12 @@ Then, verify the connectivity with:
 
 ```
 k version
+```
+
+View the config:
+
+```
+k config view
 ```
 
 Now we have set up the basic configuration needed to communicate with the cluster, we deploy our first pod.
@@ -171,7 +181,7 @@ simple-deployment   2/2     2            2           5h6m
 
 The Deployment is a composite type, and it contains the Deployment itself, the Pods, and a **ReplicaSet**, which is used to maintain the desired state of the Pods per Deployment.
 
-# Modifying your Deployment 
+# Modifying your Deployment
 
 You can scale the deployment with:
 
@@ -239,7 +249,7 @@ Verify Pods IP addresses with:
 k get po -o wide
 ```
 
-This service is visible in the cluster through the **cluster DNS**, so the DNS will resolve the name `myapp.default.svc.cluster.local` to this service's `ClusterIP 127.20.78.52`. 
+This service is visible in the cluster through the **cluster DNS**, so the DNS will resolve the name `myapp.default.svc.cluster.local` to this service's `ClusterIP 127.20.78.52`. ^ccs983 
 
 > [!info] More about Service
 > 
@@ -418,7 +428,7 @@ This is a public load balancer (`internet-facing`), so the service is now reacab
 
 > [!question] How is NLB created?
 > 
-> 1.  **Trigger**: You create a Service with `type: LoadBalancer`.
+> 1.  **Trigger**: You create a Service with `type: LoadBalancer`. ^fsj200
 > 2.  **Watcher**: The **service controller** running inside the cloud-controller-manager notices the new Service and reads its annotations. Then, it builds an NLB because it sees the field `aws-load-balancer-type: nlb`.
 > 3.  **Build**: The controller calls the AWS API server to create:
 >     *   NLB with listeners on 80 and 443;

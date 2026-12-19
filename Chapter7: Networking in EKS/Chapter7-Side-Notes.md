@@ -36,16 +36,16 @@ Pod: aws-node  (one per node, from the DaemonSet)
 ### Phase A: The node boots (once per node)
 
 1.  EC2 starts the instance with its primary ENI.
-2.  systemd starts **containerd** and the **kubelet**. The kubelet registers the Node. The node is **NotReady**, because there's no CNI config yet.
+2.  `systemd` starts **containerd** and the **kubelet**. The kubelet registers the Node. The node is **NotReady**, because there's no CNI config yet.
 3.  The DaemonSet controller creates an `aws-node` pod and a `kube-proxy` pod for this node. They tolerate the not-ready state, so they can start anyway.
 4.  `aws-vpc-cni-init` copies the plugin binaries to `/opt/cni/bin/`.
 5.  The `aws-node` container:
-    *   starts **`ipamd`**, which calls EC2 to attach ENIs and secondary IPs (the **warm pool**);
+    *   starts **`ipamd`**, which calls EC2 API to attach ENIs and secondary IPs (the **warm pool**);
         *   sets up the host's SNAT rules; [[#The host's SNAT rules]]
         *   opens gRPC on `localhost:50051`;
-    *   writes **`/etc/cni/net.d/10-aws.conflist`**.
+    *   writes **`/etc/cni/net.d/10-aws.conflist`** which contains a chain of CNI plugins.
 6.  The kubelet sees the CNI config and the node becomes **Ready**.
-7.  **kube-proxy** watches Services and EndpointSlices and writes Service rules into the **host's** iptables.
+7.  **kube-proxy** watches Services and EndpointSlices and writes Service rules (`ClusterIP` -> Pod IPs) into the **host's** iptables.
 
 ### Phase B: A pod is born (once per pod)
 
@@ -59,13 +59,13 @@ Pod: aws-node  (one per node, from the DaemonSet)
     3.  **pod side**: IP `/32` on `eth0`, `default via 169.254.1.1`, and a static ARP entry `169.254.1.1 → eniXXXX MAC`;
     4.  **host side**: route `podIP dev eniXXXX` (plus an `ip rule` if the IP is on a secondary ENI). [[#Secondary ENIs and IP rule the non-routable pattern]]
 6.  `egress-cni` and `portmap` adjust the same interface. The chain returns its result.
-7.  **kubelet**: writes `/etc/resolv.conf` into the pod, then starts the app containers. They **join** the existing namespace. 
+7.  **kubelet**: writes `/etc/resolv.conf` (for DNS query) into the pod, then starts the app containers. They **join** the existing namespace. 
     *   At this point, the network namespace is not empty anymore. It contains `lo`, `eth0` with the pod IP, the routes (`default via 169.254.1.1`), and the static ARP entry.
 8.  **kubelet**: reports `status.podIP`. Once the pod is Ready, the **EndpointSlice** lists it, then **kube-proxy** (on every node) and **CoreDNS** update.
 
 > [!important]
 > 
-> containerd builds the room, `aws-cni` installs the door.
+> `containerd` builds the room, `aws-cni` installs the (network) door.
 
 ### Phase C: The pod talks (every request)
 
@@ -120,7 +120,7 @@ Pod: aws-node  (one per node, from the DaemonSet)
  Outside the node: VPC (which ENI owns which IP) · EC2 API · CoreDNS pods (a Deployment, ordinary pods)
 ```
 
-# The host's SNAT rules 
+# The host's SNAT rules
 
 At startup, `ipamd` (inside `aws-node`) writes iptables rules into the host network namespace. On the node they show up as a chain called `AWS-SNAT-CHAIN-0`. The rule says: 
 

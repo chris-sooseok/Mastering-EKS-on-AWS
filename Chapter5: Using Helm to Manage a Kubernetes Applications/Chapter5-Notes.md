@@ -1,4 +1,4 @@
-# Understanding Helm
+# Understanding Helm <span class="tag"></span><!--tag: helm--> <span class="tag"></span><!--tag: kustomize-->
 
 As you try and cope with complex applications where you have multiple components, several dependencies between those, and the need to deploy and update these components frequently, you need a package manager. Helm can be considered the package management tool for Kubernetes.
 
@@ -72,4 +72,4 @@ kubectl api-resources --verbs=list -o name | xargs -n 1 kubectl get --show-kind 
 
 # Creating, deploying, updating, and rolling back a Helm chart
 
-Refer to the book
+Refer to the book p. 73.
