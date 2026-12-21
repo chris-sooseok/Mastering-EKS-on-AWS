@@ -29,9 +29,9 @@ $ aws sts get-caller-identity
 
 ## Introducing IMDSv2
 
-As discussed, the instance profile information is retrieved through the EC2 IMDS, which runs at address `169.254.169.254` in every VPC. This service is critical to the operation of EC2 instances and should not be blocked for the worker nodes, but it should be restricted for Pods. IMDSv1 doesn't allow any restrictions on who can use it.
+As discussed, the instance profile information is retrieved through **the EC2 IMDS**, which runs at address `169.254.169.254` in every VPC. This service is critical to the operation of EC2 instances and should not be blocked for the worker nodes, but it should be restricted for Pods. IMDSv1 doesn't allow any restrictions on who can use it.
 
-The metadata service uses the TTL hop count in the IPv4/IPv6 packet to allow requests. By default, it is set to 1, which means requests can only come directly from the EC2. Any Pods running on the host will increment the hop count to 2 (as they use the bridge network inside the hops), which prevents them from using the IMDSv2 service directly and retrieving host instance profile credentials.
+The IMDSv2 metadata service uses the TTL hop count in the IPv4/IPv6 packet to allow requests. By default, it is set to 1, which means requests can only come directly from the EC2. Any Pods running on the host will increment the hop count to 2 (as they use the bridge network inside the hops), which prevents them from using the IMDSv2 service directly and retrieving host instance profile credentials.
 
 To force the use of IMDSv2 and restrict the hop count, you can run the following command on all the worker nodes or add the configuration into your **IaC** definition for the launch template used for the worker nodes:
 
@@ -55,14 +55,25 @@ $ aws ec2 modify-instance-metadata-options --instance-id i-1122233 --http-tokens
 > 
 > By default, a pod can call IMDS and get the node's credentials. That's exactly the security problem this section points out.
 > 
-> If a pod has no **IRSA** or **Pod Identity**, and IMDS is reachable from it, the AWS SDK in the pod eventually fallsabck to IMDS and gets the node's IAM role crendentials. The pod then has every permissions the node has.
+> If a pod has no **IRSA** or **Pod Identity**, and IMDS is reachable from it, the AWS SDK in the pod eventually fallsaback to IMDS and gets the node's IAM role crendentials. The pod then has every permissions the node has.
 
 ## How IRSA works
 
 ![How IRSA works](images/Screenshot-2026-12-21-at-12.40.33-AM.png)
 
+IRSA allows you to assign specific privileges to a specific Pod by associating a K8s service account (SA) with an IAM role:
+
 1.  **Link a service account to an IAM role**. You annotate a Kubernetes service account (SA) with an IAM role ARN, and the pod runs with that SA.
 2.  **The pod uses the SA's credentials**. When the pod makes an AWS API call, the SDK uses the Kubernetes-issued SA token instead of looking for other credentials. The SA's annotation tells it which IAM role to use.
-3.  **The token is exchanged at STS**. The SDK calls AssumeRoleWithWebIdentity on STS (Security Token Service), sending the Kubernetes token.
+3.  **The token is exchanged at STS**. The SDK calls `AssumeRoleWithWebIdentity` on STS (Security Token Service), sending the Kubernetes token.
 4.  **STS checks who issued the token**. It trusts the token because it was issued by the cluster's OIDC provider (OpenID Connect provider), which the IAM role trusts as its principal.
 5.  **STS returns AWS credentials**. It sends back temporary IAM credentials for the role named in the SA annotation, and the pod uses those for its AWS API calls.
+
+> [!note] The cluster's OIDC provider
+> 
+> We have seen this OIDC provider in [[Chapter6-Notes#Cluster's OIDC issuer for IRSA]].
+
+
+# Using IRSA in your application
+
+Refer to the book from page 199.

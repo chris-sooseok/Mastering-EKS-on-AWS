@@ -84,13 +84,37 @@ So far, we've discussed how user identities are authenticated in EKS. The next s
 
 It's impoartant to understand that ConfigMap manages the relationship between the AWS IAM identity, and the k8s identity and permissions. Without a corresponding entry in the `aws-auth` ConfigMap, IAM users or groups won't have any permissions to perform k8s operations, regardless of what permissions are assigned through the IAM role or policy.
 
-EKS uses **OpenID Connect (OIDC)** identity providers as a method to authenticate/authorize users to your cluster. This means that each cluster is given a unique OIDC identity that can be used as a trusted entity in the AWS IAM policy. You can validate the identity of the cluster using the following command:
+EKS uses **OpenID Connect (OIDC)** identity providers as a method to authenticate/authorize users to your cluster ([[#OIDC as a method to authenticate/authorize users to your cluster]]). This means that each cluster is given a unique OIDC identity that can be used as a trusted entity in the AWS IAM policy. You can validate the identity of the cluster using the following command:
 
 ```shell
 $ aws eks describe-cluster --name my-cluster --query "cluster.identity.oidc.issuer" --output text
 
 https://oidc.eks.us-east-2.amazonaws.com/id/43868289...
 ```
+
+> [!important] OIDC
+> 
+> This chapter's user flow (`kubectl` -> bearer token -> STS `GetCallerIdentity` -> `aws-auth` -> RBAC) **never** touches OIDC.
+> 
+> ## OIDC as a method to authenticate/authorize users to your cluster
+> 
+> *   This is about an **external** OIDC identity provider, such as GitHub, that lets **human users** log in to the cluster.
+> 
+> ## Cluster's OIDC issuer for IRSA
+> 
+> *   Every EKS cluster has its own OIDC issuer. It's what `describe-cluster --query "cluster.identity.oidc.issuer"` prints.
+> *   The cluster signs service account tokens (**JWTs**). The issuer URL publishes the public keys, so others can verify those tokens.
+> *   This is what happens in [[Chapter13-Notes#How IRSA works]].
+> 
+> ## Both can exist together
+> 
+> |   | Cluster's own issuer | External OIDC provider |
+> | --- | --- | --- |
+> | Present | Always | Optional, **one per cluster** |
+> | Used for | IRSA: pods → AWS | Human users → cluster |
+> | AWS's name | OIDC issuer URL | Identity provider config |
+> 
+> IAM authentication (this chapter's flow) keeps working alongside both.
 
 # Configuring EKS cluster access
 
