@@ -6,9 +6,9 @@ Using the client certificates' plugin, users are considered authenticated when t
 
 With a valid certificate , K8s determines the username from the common name field in the **Subject** of the certificate while the group information is provided in the **Organization** field. From this point onwards, the **role-based access control (RBAC)** sub-system determines whether the user is authorized to perform a particular operation on a resource.
 
-> [!note] Service Accounts
-> 
-> Service accounts will be discussed in Chapter 13. <span class="comment"></span><!--comment 2026-12-19: Map this later-->
+The following diagram illustrates this concept. **Service Accounts** will be discussed in Chapter 13 <span class="comment"></span><!--comment 2026-12-20: Map this-->.
+
+![Standard Kubernetes RBAC sub-system](images/Screenshot-2026-12-20-at-11.08.45-PM.png)
 
 In order to generate the certificate for a normal user, you need to generate a PKI (Private Key Infrastructure) private key and CSR (CertificateSigningRequest) using a operating system tool such as OpenSSL and then export the CSR request in base64 encoding for signing by the cluster CA:
 

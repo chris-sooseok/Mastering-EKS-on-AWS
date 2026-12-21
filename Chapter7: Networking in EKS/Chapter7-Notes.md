@@ -326,6 +326,9 @@ Version 1.9.0 or later of the VPC CNI supports **prefix assignment mode**, enabl
 
 However, note that the K8s scalability guide recommends a maximum number of 110 Pods per node, and in most cases this will be the maximum **enforced by the CNI**. Prefix addressing can be used in conjunction with non-routable addresses as it will only work if the VPC CIDR is able to allocate contiguous `/28` subnets from the VPC CIDR.
 
+## IPv6
+
+[[Chapter9-Notes]] <span class="comment"></span><!--comment 2026-12-19: Connect this-->
 
 # Configuring EKS networking using the VPC CNI
 

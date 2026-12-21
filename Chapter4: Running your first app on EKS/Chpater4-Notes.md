@@ -415,7 +415,20 @@ This is a public load balancer (`internet-facing`), so the service is now reacab
 > [!info] Traffic flow
 > 
 > ```
-> NLB -> reads controller Service -> health-checked Node -> kube-proxy sends it to controller pods -> reads Ingress -> reads pod Service(s) -> controller sends it to target pod
+> Client 203.0.113.9
+>    │ TCP :80
+>    ▼
+> NLB (L4, pass-through, client IP kept) ── health check :32688 → only node 1 healthy
+>    │ dst → 10.0.100.20:32337 (Node 1)
+>    ▼
+> Node 1 ens5 → iptables → DNAT → 10.0.100.170:80 (controller pod) → eniXXXX → pod eth0
+>                                                                         │
+>           Controller pod (NGINX, L7): Host + path → EndpointSlice → pick pod IP (10.0.101.236)
+>                                                                         │ NEW TCP conn
+>                                                                         ▼
+>    pod eth0 → 169.254.1.1 → eniXXXX → (no DNAT: pod IP) → ens5 → VPC → Node 2 ENI
+>                                                                         │
+>                                               host route 10.0.101.236 dev eniYYYY → myapp pod
 > ```
 
 > [!question]How are the NLB and the Service connected together?
