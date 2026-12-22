@@ -62,7 +62,8 @@ Each VPC has its own DNS resolver built into the subnet (normally residing at th
 With **DNS64**, the AWS Route 53 Resolver looks up the DNS entry based on the client request and, based on the response, does one of the two following things:
 
 *   If the DNS response contains an IPv6 address, the resolver responds to the client with the IPv6 address, and then the client establishes an IPv6 networking session directly using the IPv6 address.
-*   If there is no IPv6 address in the response, only an IPv4 address, then the Resolver responds to the client by adding the well-known `/96` prefix, defined in `RFC6052` (`64:ff9b::/96`), to the IPv4 address in the record to enable it to work with **NAT64**. 
+*   If there is no IPv6 address in the response, only an IPv4 address, then the Resolver responds to the client by adding the well-known `/96` prefix, defined in `RFC6052` (`64:ff9b::/96`), to the IPv4 address in the record to enable it to work with **NAT64**.
+
 
 > [!note] well-known /96 prefix
 > 
@@ -88,3 +89,41 @@ IPv6 client ──▶ 64:ff9b::c000:201 ──route──▶ NAT gateway (NAT64)
 > [!note] DNS64 and NAT64
 > 
 > Since DNS64 creates an IPv6 address from an IPv4 which the client can use to establish IPv6 connection, the client's IPv4 address doesn't need to be SNATed to be able to communicate IPv4 servers anymore. Instead, NAT64 handles that translation from IPv6 to IPv4 to enable communication with IPv4 servers.
+
+
+# Installing and using Calico network policies
+
+By default, all Pods in all **namespaces** in a cluster can communicate with each other. This might be desirable, but, in many cases, you want to take a least privilege approach to network access. Fortunately, Kubernetes provides network policies to restrict access between Pods (west-to-east communication). A network policy operates at Layer 3 and 4 of the OSI model and, as such, is equivalent to a traditional on-premises firewall or AWS security group.
+
+> [!note] Kubernetes network policies
+> 
+> |   | Kubernetes provides | A plugin provides |
+> | --- | --- | --- |
+> | NetworkPolicy | **The API object**: a standard YAML format (`kind: NetworkPolicy`) that says which pods may talk to which | **Enforcement**: the actual packet filtering on the nodes |
+> 
+> *   Without an enforcing plugin, you can create `NetworkPolicy` objects and the API server accepts them, but nothing happens. Traffic flows as before.
+> *   Plugins that enforce them: Calico. Cilium, and on EKS the VPC CNI itself (see below).
+
+The EKS VPC CNI dones't support network policies, so a network plugin or different CNI is required [[#^xlq441|↗]]. In this section, we use the **Calico** policy engine, which is the simplest way to add network policies while still using the AWS VPC CNI.
+
+> [!bug] VPC CNI aws-eks-nodeagent container
+> 
+> Since VPC CNI v1.14, the VPC CNI can enforce standard Kubernetes NetworkPolicies itself, with no Calico needed. ^xlq441
+> 
+> **How it works:**
+> 
+> 1.  You create a `NetworkPolicy`, which is the Kubernetes API object.
+> 2.  The network policy controller, running in the EKS controle plane, turns it into `PolicyEndpoints` objects (which pod IPs are allowed or denied).
+> 3.  `aws-eks-nodeagent`, the third container in the `aws-node` pod, applies those rules as eBPF programs on each pod's `eniXXXX`.
+> 
+> **Limits compared with Calico or Cilium:**
+> 
+> *   Only standard `NetworkPolicy`. There are no Calico extras such as `GlobalNetworkPolicy`, and no L7 (HTTP) rules.
+> *   Policies don't apply to `hostNetwork: true` pods.
+
+An example of deploying a cluster with two namespaces and configuring Calico to enforce network policies between the pods deployed across the different namespaces.
+
+
+# Choosing and using different CNIs in EKS
+
+Skip
