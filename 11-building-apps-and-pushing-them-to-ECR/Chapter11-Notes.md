@@ -149,7 +149,7 @@ EKS worker nodes can pull images from ECR as they should have the `AmazonEC2Cont
 
 So, the only thing that needs to be done is to specify the full `<aws_account_id>.dkr.ecr.aws_region.amazonaws.com/<image-name>:<tag>` ECR path in your Kubernetes manifest or Helm chart.
 
-In [[Chpater4-Notes#Deploying a Pod using a K8s Deployment]], we create a deployment that uses our `myapp` container and a `NodePort` service that exposes that service outside the cluster. The only real difference is in the Pod `spec`, we reference the fully qualified image name. For this, we create the deployment `ECR-image-deployment.yaml` file and the service `service.yaml` file.
+In [[Chpater4-Notes#Deploying a Pod using a K8s Deployment]], we create a deployment that uses our `myapp` container and a `NodePort` service that exposes that service outside the cluster. The only real difference is in the Pod `spec`, we reference the fully qualified image name. For this, we create the deployment `image-deployment.yaml` file and the service `service.yaml` file.
 
 As this is a NodePort service, we can get the IP address of the host the Pod is running on by running the following command:
 
