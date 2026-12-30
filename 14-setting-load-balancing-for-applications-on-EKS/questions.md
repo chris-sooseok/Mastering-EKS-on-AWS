@@ -20,3 +20,33 @@
 > \- The VPC fabric remembers the flow ("this connection came in through the NLB"), so it sends the reply back through the NLB. The NLB swaps the source back to its own IP.
 > \- So the client always sees the NLB's IP on replies. There's no asymmetric routing, and you don't need to configure anything.
 > \- This is step 24 in your Chapter 4 traffic walk: "the VPC returns the packet through the NLB".
+
+
+
+
+
+> [!question] ALB is a proxy and NLB is not?
+> 
+> **Mostly yes.** For TCP and UDP, the NLB is **not a proxy**. The one exception is a **TLS listener**.
+> 
+> |   | ALB (Layer 7 proxy) | NLB (Layer 4 load balancer) |
+> | --- | --- | --- |
+> | **Connections** | **Two**: client ↔ ALB, then a new one ALB ↔ target | **One**: client ↔ target. The NLB sits in the middle of it |
+> | **What it does** | Ends the client's connection, reads the HTTP request, then opens its own connection to the target | **Forwards packets** and only rewrites addresses. It doesn't end the connection or read the content |
+> | **Sees** | URLs, headers, cookies | Only IP addresses, ports and protocol |
+> 
+> The exception: an NLB TLS listener
+> 
+> \- With a **TLS listener**, the NLB **ends** the client's TLS connection, decrypts it, and opens a **new** connection to the target.
+> \- In that case it **is** a proxy, but only at Layer 4: it still doesn't read HTTP.
+> 
+> Why the book also says NLB has a "proxy mode"
+> 
+> \- That's loose wording. When client IP preservation is **off**, the target sees the **NLB's IP** as the source, so it *looks* like a proxy.
+> \- It's really **address translation** on the same connection, not a second connection.
+> 
+> References
+> 
+> \- [ELB: How Elastic Load Balancing works (ALB vs NLB connection handling)](https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)
+> \- [NLB: TLS listeners](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/create-tls-listener.html)
+> \- [NLB: Client IP preservation](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html#client-ip-preservation)
