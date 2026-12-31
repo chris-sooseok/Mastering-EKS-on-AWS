@@ -39,7 +39,7 @@ An ELB can be either external or internal, but not both. External means that it 
 
 > [!important] ALB URL paths
 > 
-> URL paths go in the listener's **rules**, not in the listener itself.
+> URL paths go in the listener's **rules**, not in the listener itself. ^afo458
 
 ## ALB
 
@@ -143,3 +143,19 @@ p. 215
 
 
 # Using EKS to create and use ELBs
+
+We can use the AWS Load Balancer Controller (ALBC), which is an open source project, to create either an ALB/NLB or use existing ones in our AWS account.
+
+## Installing the ALBC in your cluster
+
+[[installing-ALBC-in-your-cluster]]
+
+## Using an ALB with your application
+
+[[using-ALB-with-your-application]]
+
+## Using an NLB with your application
+
+[[using-NLB-with-your-application]]
+
+## Reusing an existing LB

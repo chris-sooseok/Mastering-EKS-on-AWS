@@ -72,4 +72,8 @@ kubectl api-resources --verbs=list -o name | xargs -n 1 kubectl get --show-kind 
 
 # Creating, deploying, updating, and rolling back a Helm chart
 
-Refer to the book p. 73.
+p. 73
+
+# Deleting  an application via the Helm command
+
+p. 76
